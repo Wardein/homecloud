@@ -1,0 +1,72 @@
+{{define "list"}}
+<div class="note-card note-list" hx-target="#w-{{.InstanceID}}" data-self="/w/{{.InstanceID}}">
+  {{$id := .InstanceID}}
+  <div class="actions">
+    <button hx-get="/w/{{.InstanceID}}/notes/new">+ Neue Notiz</button>
+  </div>
+  <ul class="notes">
+    {{range .Notes}}
+    <li>
+      <button hx-get="/w/{{$id}}/notes/{{.ID}}">
+        <span>{{if .Pinned}}<span role="img" aria-label="angeheftet" title="angeheftet">📌</span> {{end}}{{or .Title "Leere Notiz"}}</span>
+        <time datetime="{{.Updated.Format "2006-01-02T15:04:05Z07:00"}}">{{.Updated.Format "02.01.2006"}}</time>
+      </button>
+    </li>
+    {{else}}
+    <li>Noch keine Notizen.</li>
+    {{end}}
+  </ul>
+</div>
+{{end}}
+
+{{define "note"}}
+<div class="note-card{{if .Postit}} postit{{end}}" hx-target="#w-{{.InstanceID}}" data-self="{{if .Postit}}/w/{{.InstanceID}}{{else}}{{.Path}}/{{.ID}}{{end}}"
+  data-url="{{.Path}}" data-note="{{.ID}}" data-base="{{.Base}}">
+  <div class="actions">
+    {{if not .Postit}}<button hx-get="/w/{{.InstanceID}}">← Alle</button>{{end}}
+    <button data-edit hx-get="{{.Path}}/{{.ID}}/edit">Schreiben</button>
+    {{if not .Postit}}
+    {{if .Pinned}}
+    <button hx-put="{{.Path}}/{{.ID}}/pin" hx-vals='{"pinned": "0"}'>📌 Lösen</button>
+    {{else}}
+    <button hx-put="{{.Path}}/{{.ID}}/pin" hx-vals='{"pinned": "1"}'>📌 Anheften</button>
+    {{end}}
+    <button hx-delete="{{.Path}}/{{.ID}}" hx-confirm="Notiz „{{or .Title "Leere Notiz"}}“ löschen?">Löschen</button>
+    {{end}}
+    <span class="save-state" role="status"></span>
+  </div>
+  {{if not .Postit}}{{with .OwnTitle}}<h3>{{.}}</h3>{{end}}{{end}}
+  {{/* Ein Klick in den Text löst den Knopf "Schreiben" aus. */}}
+  <div class="markdown">{{or .HTML "Leere Notiz – zum Schreiben klicken"}}</div>
+  <p class="hint">Geändert am {{.Updated.Format "02.01.2006 um 15:04"}}</p>
+</div>
+{{end}}
+
+{{define "form"}}
+<form class="note-card note-form{{if .Postit}} postit{{end}}" hx-target="#w-{{.InstanceID}}" data-self="/w/{{.InstanceID}}"
+  data-url="{{.Path}}" data-note="{{if .ID}}{{.ID}}{{end}}" data-base="{{.Base}}">
+  <div class="actions">
+    {{if not .Postit}}<button type="button" hx-get="/w/{{.InstanceID}}">← Alle</button>{{end}}
+    <button>Fertig</button>
+    <span class="save-state" role="status"></span>
+  </div>
+  <div class="toolbar" role="toolbar" aria-label="Text formatieren">
+    <button type="button" data-format="bold" title="Fett (Strg+B)" aria-label="Fett"><b>F</b></button>
+    <button type="button" data-format="italic" title="Kursiv (Strg+I)" aria-label="Kursiv"><i>K</i></button>
+    <button type="button" data-format="strike" title="Durchstreichen" aria-label="Durchstreichen"><s>S</s></button>
+    <button type="button" data-format="mark" title="Markieren" aria-label="Markieren"><mark>M</mark></button>
+    <button type="button" data-format="heading" title="Überschrift" aria-label="Überschrift">Ü</button>
+    <button type="button" data-format="check" title="Liste mit Haken" aria-label="Liste mit Haken">☑</button>
+    <button type="button" data-format="bullet" title="Liste" aria-label="Liste">•</button>
+    <button type="button" data-format="number" title="Nummerierte Liste" aria-label="Nummerierte Liste">1.</button>
+  </div>
+  {{if .Postit}}
+  <input type="hidden" name="title" value="{{.Title}}">
+  {{else}}
+  <input name="title" value="{{.OwnTitle}}" placeholder="Titel (optional)" aria-label="Titel" autocomplete="off">
+  {{end}}
+  {{/* Der Browser verschluckt den ersten Zeilenumbruch im Textfeld. */}}
+  <textarea name="body" rows="6" placeholder="Einfach losschreiben …" aria-label="Text"{{if .Focus}} autofocus{{end}}>
+{{.Body}}</textarea>
+</form>
+{{end}}

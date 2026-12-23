@@ -1,0 +1,48 @@
+{{define "view"}}
+<div class="tiles">
+  {{$id := .InstanceID}}
+  {{range .Links}}
+  <a class="tile" href="{{.URL}}">
+    <span class="icon" aria-hidden="true">{{.Symbol}}</span>
+    <span>{{.Name}}</span>
+    {{if .CheckStatus}}
+    <span class="status" hx-get="/w/{{$id}}/links/{{.ID}}/status"
+      hx-trigger="load, every 60s [document.visibilityState == 'visible']"></span>
+    {{end}}
+  </a>
+  {{else}}
+  <p>Noch keine Links.</p>
+  {{end}}
+</div>
+<button class="quiet" hx-get="/w/{{.InstanceID}}/links/edit" hx-target="#w-{{.InstanceID}}">Links bearbeiten</button>
+{{end}}
+
+{{define "status"}}<span class="dot {{if .}}up{{else}}down{{end}}" role="img"
+  {{if .}}aria-label="erreichbar" title="erreichbar"{{else}}aria-label="nicht erreichbar" title="nicht erreichbar"{{end}}></span>{{end}}
+
+{{define "edit"}}
+<div hx-target="#w-{{.InstanceID}}">
+  {{$id := .InstanceID}}
+  {{range .Links}}
+  <form class="link-form" hx-put="/w/{{$id}}/links/{{.ID}}">
+    {{template "fields" .}}
+    <button>Speichern</button>
+    <button type="button" hx-delete="/w/{{$id}}/links/{{.ID}}" hx-params="none"
+      hx-confirm="Link „{{.Name}}“ löschen?">Löschen</button>
+  </form>
+  {{end}}
+  <form class="link-form" hx-post="/w/{{.InstanceID}}/links">
+    {{template "fields" .New}}
+    <button>Hinzufügen</button>
+  </form>
+  <button class="quiet" hx-get="/w/{{.InstanceID}}">Fertig</button>
+</div>
+{{end}}
+
+{{define "fields"}}
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <input class="icon-field" name="icon" value="{{.Icon}}" maxlength="8" placeholder="🔗" aria-label="Symbol (Emoji)" title="Symbol (Emoji)">
+  <input name="name" value="{{.Name}}" placeholder="Name" aria-label="Name" required>
+  <input class="url-field" type="url" name="url" value="{{.URL}}" placeholder="http://…" aria-label="Adresse" required>
+  <label><input type="checkbox" name="check_status" value="1" {{if .CheckStatus}}checked{{end}}> Status</label>
+{{end}}

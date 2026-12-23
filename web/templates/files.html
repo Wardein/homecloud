@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  {{template "head"}}
+  {{template "htmx"}}
+  <script src="{{asset "files.js"}}" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}' data-csrf="{{.CSRF}}">
+  <header>
+    <strong>Dateien</strong>
+    <a class="button" href="/">Startseite</a>
+  </header>
+  <main class="file-page">
+    <section id="uploads" class="widget" aria-label="Uploads" hidden></section>
+    <section class="widget">
+      <div id="files" hx-get="/files/list?dir={{.Dir}}" hx-trigger="load">Lädt …</div>
+    </section>
+  </main>
+</body>
+</html>

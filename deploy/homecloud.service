@@ -1,0 +1,34 @@
+[Unit]
+Description=Homecloud-Dashboard
+After=network-online.target
+Wants=network-online.target
+# Erst starten, wenn die Platte mit der Datenbank eingehängt ist
+RequiresMountsFor=/srv/homecloud
+
+[Service]
+User=homecloud
+Group=homecloud
+ExecStart=/usr/local/bin/homecloud -config /etc/homecloud/config.toml
+Restart=on-failure
+RestartSec=5
+# Neue Dateien darf auch die Gruppe ändern, z. B. über Samba
+UMask=0002
+
+# Das Dateisystem ist für den Dienst schreibgeschützt, bis auf den Datenordner.
+# Den Ordner fürs Dateien-Widget ergänzt install.sh in
+# homecloud.service.d/files.conf.
+ProtectSystem=strict
+ReadWritePaths=/srv/homecloud
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

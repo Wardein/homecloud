@@ -1,0 +1,26 @@
+# Auf dem Pi: /etc/homecloud/config.toml
+
+# Adresse und Port des Webservers
+listen = ":8080"
+
+# SQLite-Datei. Liegt sie außerhalb von /srv/homecloud, muss der Ordner auch in
+# homecloud.service unter ReadWritePaths stehen.
+database = "/srv/homecloud/homecloud.db"
+
+# Zeitzone für den Kalender
+timezone = "Europe/Berlin"
+
+# Dateien-Widget. Nach Änderungen hier install.sh erneut ausführen (oder
+# `make deploy`), damit der Dienst in den Ordner schreiben darf.
+[files]
+# Ordner, der angezeigt wird, z. B. "/mnt/usb-share". Leer: Widget aus.
+path = ""
+# false: nur ansehen und herunterladen
+writable = true
+# Nur nutzen, wenn dort eine eigene Platte eingehängt ist. Für einen normalen
+# Ordner auf der Systemplatte auf false setzen.
+require_mount = true
+# In diesen Ordnern vor Änderungen extra nachfragen, z. B. ["Jellyfin"]
+protected = []
+# Größte erlaubte Datei beim Hochladen in GB, 0: unbegrenzt
+max_upload_gb = 0

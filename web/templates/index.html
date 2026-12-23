@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  {{template "head"}}
+  {{template "htmx"}}
+  <script src="{{asset "notes.js"}}" defer></script>
+  <script src="{{asset "calendar.js"}}" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
+  <header>
+    <strong>Homecloud</strong>
+    <a class="button" href="/edit">Bearbeiten</a>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <span>{{.UserName}}</span>
+      <button>Abmelden</button>
+    </form>
+  </header>
+  <main class="grid">
+    {{range .Widgets}}
+    <section class="widget" style="--x: {{.Column}}; --y: {{.Row}}; --w: {{.W}}; --h: {{.H}}">
+      <h2>{{.Title}}</h2>
+      <div id="w-{{.ID}}" hx-get="/w/{{.ID}}" hx-trigger="load">Lädt …</div>
+    </section>
+    {{else}}
+    <p class="empty">Noch keine Widgets. Über „Bearbeiten“ kannst du welche hinzufügen.</p>
+    {{end}}
+  </main>
+</body>
+</html>

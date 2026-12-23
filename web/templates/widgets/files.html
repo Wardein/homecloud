@@ -1,0 +1,145 @@
+{{define "widget"}}
+{{if .Problem}}
+<div hx-get="/w/{{.InstanceID}}" hx-target="#w-{{.InstanceID}}" hx-trigger="every 1m [document.visibilityState == 'visible']">
+  <p class="error">{{.Problem}}</p>
+  <p class="hint">Sobald sie wieder da ist, erscheinen hier die Dateien. Bis dahin wird nichts gespeichert.</p>
+</div>
+{{else}}
+<div class="note-list">
+  <div class="file-space">{{template "space" .Disk}}</div>
+  <ul class="files notes">
+    {{range .Items}}<li>{{template "entry" .}}</li>{{else}}<li class="hint">Noch keine Dateien.</li>{{end}}
+  </ul>
+  <p><a class="button" href="/files">Öffnen und hochladen</a></p>
+</div>
+{{end}}
+{{end}}
+
+{{define "space"}}
+<span class="hint">{{.Free}} von {{.Total}} frei</span>
+<span class="bar" role="img" aria-label="{{.Percent}} % belegt"><span style="width: {{.Percent}}%"></span></span>
+{{end}}
+
+{{define "entry"}}
+{{if .Dir}}<a class="file" href="/files?dir={{.Path}}">{{template "folder"}}<span class="name">{{.Name}}</span>{{if .Protected}}<span class="hint" title="Vor Änderungen wird nachgefragt">geschützt</span>{{end}}</a>
+{{else}}<a class="file" href="/files/raw?path={{.Path}}" {{if .Preview}}target="_blank" rel="noopener"{{else}}download{{end}}>{{template "document"}}<span class="name">{{.Name}}</span></a>{{end}}
+{{end}}
+
+{{define "folder"}}<svg class="file-icon folder" viewBox="0 0 24 24" aria-label="Ordner" role="img"><path d="M3.500 18V6.500a1 1 0 0 1 1-1h5l2 2.500h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>{{end}}
+{{define "document"}}<svg class="file-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500h8l4 4v13H6zM14 3.500v4h4"/></svg>{{end}}
+
+{{define "crumbs"}}
+<nav class="crumbs" aria-label="Ordner">
+  {{range $i, $c := .}}{{if $i}}<span aria-hidden="true">›</span>{{end}}<a href="/files{{if $c.Path}}?dir={{$c.Path}}{{end}}">{{$c.Name}}</a>{{end}}
+</nav>
+{{end}}
+
+{{define "list"}}
+<div id="listing" data-dir="{{.Dir}}" {{if .Writable}}data-writable{{end}} hx-target="#files">
+  {{template "crumbs" .Crumbs}}
+  {{with .Notice}}<p role="status">{{.}}</p>{{end}}
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{if .Problem}}
+  <p class="error" role="alert">{{.Problem}}</p>
+  <p class="actions"><button hx-get="/files/list?dir={{.Dir}}">Erneut versuchen</button></p>
+  {{else}}
+  {{if .Writable}}
+  <div class="file-tools">
+    <label class="button" tabindex="0">Dateien hochladen<input id="upload" type="file" multiple hidden></label>
+    <form class="link-form" hx-post="/files/mkdir">
+      <input type="hidden" name="dir" value="{{.Dir}}">
+      <input name="name" placeholder="Neuer Ordner" aria-label="Name des neuen Ordners" maxlength="240" autocomplete="off" required>
+      <button>Anlegen</button>
+    </form>
+  </div>
+  {{end}}
+  <form hx-post="/files/ask">
+    <input type="hidden" name="dir" value="{{.Dir}}">
+    <ul class="files">
+      {{$writable := .Writable}}
+      {{range .Items}}
+      <li>
+        {{if $writable}}<input type="checkbox" name="path" value="{{.Path}}" aria-label="{{.Name}} auswählen">{{end}}
+        {{template "entry" .}}
+        <span class="hint size">{{.SizeText}}</span>
+        <span class="hint date">{{.Date}}</span>
+        {{if not .Dir}}<a class="download" href="/files/raw?download=1&path={{.Path}}" download aria-label="{{.Name}} herunterladen" title="Herunterladen">↓</a>{{else}}<span class="download"></span>{{end}}
+      </li>
+      {{else}}<li class="hint">Dieser Ordner ist leer.{{if .Writable}} Zieh Dateien hierher, um sie hochzuladen.{{end}}</li>{{end}}
+    </ul>
+    {{if .Writable}}
+    <p class="selection actions">
+      <button name="action" value="rename">Umbenennen</button>
+      <button name="action" value="move">Verschieben</button>
+      <button name="action" value="delete">Löschen</button>
+    </p>
+    {{end}}
+  </form>
+  <div class="file-foot">
+    <div class="file-space">{{template "space" .Disk}}</div>
+    <button class="quiet" hx-get="/files/trash">Papierkorb</button>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "ask"}}
+<form class="event-form" hx-target="#files" hx-post="/files/{{.Action}}">
+  <h2>{{if eq .Action "rename"}}Umbenennen{{else if eq .Action "move"}}Verschieben{{else}}In den Papierkorb legen?{{end}}</h2>
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <input type="hidden" name="dir" value="{{.Dir}}">
+  <input type="hidden" name="action" value="{{.Action}}">
+  {{range .Paths}}<input type="hidden" name="path" value="{{.}}">{{end}}
+  {{if eq .Action "rename"}}
+  <label>Neuer Name <input name="name" value="{{.Name}}" maxlength="240" autocomplete="off" required autofocus></label>
+  {{else}}
+  <ul class="asked">{{range .Names}}<li>{{.}}</li>{{end}}</ul>
+  {{end}}
+  {{if eq .Action "move"}}
+  <input type="hidden" name="dest" value="{{.Dest}}">
+  <div class="chooser">
+    <p class="crumbs">Nach:
+      {{range $i, $c := .Crumbs}}{{if $i}}<span aria-hidden="true">›</span>{{end}}
+      <button type="button" class="quiet" hx-post="/files/ask" name="dest" value="{{$c.Path}}">{{$c.Name}}</button>{{end}}
+    </p>
+    <ul class="files">
+      {{range .Folders}}<li><button type="button" class="file" hx-post="/files/ask" name="dest" value="{{.Path}}">{{template "folder"}}<span class="name">{{.Name}}</span></button></li>
+      {{else}}<li class="hint">Keine Unterordner</li>{{end}}
+    </ul>
+  </div>
+  {{end}}
+  {{if .Protected}}
+  <label class="check warning"><input type="checkbox" name="confirmed" value="1" required> Das betrifft einen geschützten Ordner. Ja, ich möchte ihn wirklich ändern.</label>
+  {{end}}
+  <p class="actions">
+    <button class="primary" {{if .Here}}disabled{{end}}>{{if eq .Action "rename"}}Umbenennen{{else if eq .Action "move"}}Hierher verschieben{{else}}In den Papierkorb{{end}}</button>
+    <button type="button" hx-get="/files/list" hx-params="dir">Abbrechen</button>
+  </p>
+</form>
+{{end}}
+
+{{define "trash"}}
+<div hx-target="#files">
+  <nav class="crumbs"><a href="/files">Alle Dateien</a> <span aria-hidden="true">›</span> <span>Papierkorb</span></nav>
+  {{with .Notice}}<p role="status">{{.}}</p>{{end}}
+  <p class="hint">Gelöschtes belegt weiter Platz, bis du es hier endgültig löschst.</p>
+  <ul class="files">
+    {{$writable := .Writable}}
+    {{range .Items}}
+    <li>
+      <span class="file">{{if .Dir}}{{template "folder"}}{{else}}{{template "document"}}{{end}}<span class="name">{{.Name}}<br><span class="hint">aus {{.Path}} · {{.Date}}{{with .SizeText}} · {{.}}{{end}}</span></span></span>
+      {{if $writable}}
+      <button hx-post="/files/trash/restore" name="id" value="{{.ID}}">Zurücklegen</button>
+      <button hx-post="/files/trash/purge" name="id" value="{{.ID}}" hx-confirm="„{{.Name}}“ endgültig löschen? Das lässt sich nicht rückgängig machen.">Löschen</button>
+      {{end}}
+    </li>
+    {{else}}<li class="hint">Der Papierkorb ist leer.</li>{{end}}
+  </ul>
+  {{if and .Items .Writable}}
+  <form hx-post="/files/trash/purge" hx-confirm="Alles im Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.">
+    {{range .Items}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+    <p class="actions"><button>Papierkorb leeren</button></p>
+  </form>
+  {{end}}
+</div>
+{{end}}

@@ -1,0 +1,5 @@
+# Für `make run`: Dateien liegen beim Entwickeln in einem normalen Ordner.
+[files]
+path = "testdateien"
+require_mount = false
+protected = ["Jellyfin"]

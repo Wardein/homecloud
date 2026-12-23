@@ -1,0 +1,6 @@
+/bin/
+/config.toml
+*.db
+*.db-shm
+*.db-wal
+/testdateien/

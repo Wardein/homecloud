@@ -1,0 +1,136 @@
+# Homecloud
+
+Dashboard für den Raspberry Pi: Notizen, Kalender, Wetter, Links und Dateien auf
+einer Seite. Ein einziges Go-Programm mit serverseitig erzeugtem HTML.
+
+Ziele, Architektur und Meilensteine: [Projektplan](Homecloud-Projektplan.md).
+
+## Entwickeln
+
+Benötigt Go 1.26 oder neuer. Vor dem ersten Start einen Benutzer anlegen, das
+Passwort wird abgefragt:
+
+```bash
+go run ./cmd/homecloud useradd max
+```
+
+| Befehl | Wirkung |
+| --- | --- |
+| `make run` | Server lokal starten: <http://localhost:8080> |
+| `make check` | Tests, `go vet` und Formatprüfung |
+| `make build` | Binary für diesen Rechner: `bin/homecloud` |
+| `make build-pi` | Binary für den Pi (arm64): `bin/pi/homecloud` |
+| `make deploy PI=benutzer@adresse` | Auf dem Pi installieren oder aktualisieren |
+
+`make run` nutzt `config.dev.toml`: Das Dateien-Widget zeigt dann den Ordner
+`testdateien/` im Projekt.
+
+Lokal liegt die Datenbank in `homecloud.db` im Projektordner. Schemaänderungen
+kommen als neue, fortlaufend nummerierte Datei nach `internal/store/migrations/`
+und laufen beim Start automatisch; bestehende Dateien nicht mehr ändern.
+
+Ein neues Widget besteht aus einem Paket unter `internal/widgets/`, das
+`dashboard.Widget` erfüllt, einem Template unter `web/templates/widgets/` und der
+Registrierung in `cmd/homecloud/main.go`. Als Vorlage dient `links`. Neue Widgets
+erscheinen bei jedem Benutzer einmal automatisch auf der Seite.
+
+`web/static/htmx.min.js` ist htmx 2.0.11, `gridstack-all.js` und
+`gridstack.min.css` sind gridstack 14.1.1, alles unverändert aus den npm-Paketen.
+
+Die Schriften Outfit und Kalam (SIL Open Font License) stammen aus den npm-Paketen
+`@fontsource-variable/outfit` und `@fontsource/kalam`, je Version 5.3.1.
+
+Templates und CSS sind ins Programm eingebettet. Nach Änderungen daran den
+Server neu starten.
+
+## Kalender
+
+Termine liegen als iCalendar-Text (RFC 5545) in der Datenbank. Das Programm ist
+selbst CalDAV-Server (RFC 4791) unter `/dav/`; Handy und PC gleichen in beide
+Richtungen ab. Im Widget unter „Handy und PC verbinden“ stehen Adresse und
+Benutzername, dort bekommt jedes Gerät ein eigenes App-Passwort, das sich einzeln
+widerrufen lässt. Das Login-Passwort gilt für CalDAV nicht.
+
+- `/dav/termine.ics`: alle Termine zum Abonnieren, mit denselben Zugangsdaten
+- Import und Export von `.ics`-Dateien: im Widget unter „Einstellungen“
+- Feiertage und besondere Tage berechnet das Programm selbst. Schulferien holt es
+  von [OpenHolidays](https://www.openholidaysapi.org/), höchstens einmal im Monat je
+  Jahr; übertragen werden nur Bundesland und Jahr.
+- Die Zeitzone steht in der Konfiguration (`timezone`, Standard `Europe/Berlin`).
+
+Ohne HTTPS gehen App-Passwörter unverschlüsselt durchs Netz. Den Abgleich daher nur
+im Heimnetz oder über ein VPN nutzen.
+
+## Dateien
+
+Das Widget zeigt einen Ordner des Servers, zum Beispiel den, den auch Samba
+freigibt. Beides geht gleichzeitig. Eingestellt wird es in der Konfiguration im
+Abschnitt `[files]`, dort ist jeder Wert erklärt. Ein Beispiel:
+
+```toml
+[files]
+path = "/mnt/usb-share"
+protected = ["Jellyfin"]
+```
+
+- **Ohne Platte gesperrt:** Mit `require_mount = true` prüft Homecloud vor jeder
+  Aktion, ob der Ordner auf einer anderen Platte liegt als das System. Sonst zeigt
+  und speichert es nichts.
+- **Nichts wird überschrieben:** Gibt es einen Namen schon, heißt die neue Datei
+  „Name (2)“.
+- **Uploads** lassen sich nach einem Abbruch sieben Tage lang fortsetzen: dieselbe
+  Datei im selben Ordner noch einmal auswählen.
+- **Papierkorb und laufende Uploads** liegen im versteckten Ordner `.homecloud` auf
+  derselben Platte. Über das Netzlaufwerk Gelöschtes landet nicht im Papierkorb.
+- **Rechte:** Der Benutzer `homecloud` muss in den Ordner schreiben dürfen, am
+  besten über eine gemeinsame Gruppe. Ordner unter `/home` sieht der Dienst nicht.
+- Wird die Platte erst nach dem Start eingesteckt, danach
+  `sudo systemctl restart homecloud` ausführen.
+
+### Netzlaufwerk ohne Platte sperren
+
+Samba selbst merkt nicht, wenn die Platte fehlt, und schreibt dann auf die
+Systemplatte. Dagegen hilft, den leeren Ordner unter der Platte einmalig zu
+sperren, auch für root:
+
+```bash
+sudo umount /mnt/usb-share
+sudo ls -A /mnt/usb-share        # muss leer sein
+sudo chattr +i /mnt/usb-share    # rückgängig: chattr -i
+sudo mount /mnt/usb-share
+```
+
+### Jellyfin auf einen eigenen Bereich beschränken
+
+Reihenfolge: Jellyfin anhalten, Ordner verschieben, Container neu anlegen. Im
+Installationsskript wird dafür aus
+
+```text
+-v /mnt/usb-share:/media:Z
+```
+
+diese Zeile (`ro`: Jellyfin darf nur lesen):
+
+```text
+-v /mnt/usb-share/Jellyfin:/media:ro
+```
+
+Aus `/mnt/usb-share/Filme` wird `/mnt/usb-share/Jellyfin/Filme`. Im Container bleibt
+es `/media/Filme`, die Bibliotheken müssen also nicht geändert werden.
+
+## Auf dem Pi
+
+`make deploy` legt beim ersten Mal den Systembenutzer `homecloud`, die
+Konfiguration und den systemd-Dienst an. Voraussetzung ist ein SSH-Zugang mit
+`sudo`-Rechten. Danach läuft die Seite unter `http://<pi>:8080`.
+
+Benutzer anlegen:
+
+```bash
+sudo -u homecloud homecloud -config /etc/homecloud/config.toml useradd max
+```
+
+- Datenbank: `/srv/homecloud/homecloud.db`. Der Ordner soll laut Plan auf der
+  externen Platte liegen, also vor der Installation dort einhängen.
+- Konfiguration: `/etc/homecloud/config.toml` (wird beim Aktualisieren nicht überschrieben)
+- Logs: `journalctl -u homecloud -f`

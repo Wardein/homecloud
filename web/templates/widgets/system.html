@@ -1,0 +1,43 @@
+{{define "view"}}
+{{/* Fragt nur nach, solange die Seite sichtbar ist. */}}
+<div class="system" hx-get="/w/{{.InstanceID}}" hx-target="#w-{{.InstanceID}}"
+  hx-trigger="every 5s [document.visibilityState == 'visible']">
+  {{if not .Fresh}}
+  <p class="hint">Noch keine aktuellen Werte …</p>
+  {{else}}
+  {{if .HasTemp}}
+  <div class="temp {{.State}}">
+    <svg class="thermometer" viewBox="0 0 44 108" aria-hidden="true">
+      <path class="glass" d="M13 74C12 55 14 34 13 14 13 1 31 2 31 14 30 36 32 54 31 74 46 83 40 105 22 105 4 105-2 83 13 74z"/>
+      <rect class="fluid" x="18" y="{{.Top}}" width="8" height="{{.Level}}" rx="3"/>
+      <path class="fluid" d="M18 74h8v6c10 4 7 19-4 19s-14-15-4-19z"/>
+      <path class="scale" d="M35 18l6-.5M35 30l4 .4M35 42l6-.5M35 54l4 .4M35 66l6-.5"/>
+    </svg>
+    <p><strong>{{.Temp}}&nbsp;°C</strong>
+      {{if eq .State "hot"}}sehr heiß{{else if eq .State "warm"}}warm{{else}}Temperatur{{end}}</p>
+  </div>
+  {{end}}
+  <dl class="meters">
+    <div>
+      <dt>CPU</dt>
+      <dd>{{.CPU}} %</dd>
+      <dd class="history" title="CPU in den letzten 10 Minuten, höchstens {{.Peak}} %">
+        <svg viewBox="0 0 100 24" preserveAspectRatio="none" role="img"
+          aria-label="CPU in den letzten 10 Minuten, höchstens {{.Peak}} %">
+          <path class="base" d="M0 23.5H100"/>
+          <polyline points="{{.Points}}"/>
+        </svg>
+      </dd>
+    </div>
+    {{range .Meters}}
+    <div>
+      <dt>{{.Name}}</dt>
+      <dd>{{.Percent}} %</dd>
+      <dd class="amount">{{.Detail}}</dd>
+      <dd class="bar" aria-hidden="true"><svg viewBox="0 0 100 1" preserveAspectRatio="none"><rect width="{{.Percent}}" height="1"/></svg></dd>
+    </div>
+    {{end}}
+  </dl>
+  {{end}}
+</div>
+{{end}}

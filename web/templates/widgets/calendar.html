@@ -1,0 +1,177 @@
+{{define "view"}}
+{{$path := .Path}}
+<div class="calendar" hx-target="#w-{{.InstanceID}}">
+  {{/* Holt Termine nach, die ein anderes Gerät eingetragen hat. */}}
+  <div hidden hx-get="{{.Self}}" hx-trigger="every 5m [document.visibilityState == 'visible'], visibilitychange[document.visibilityState == 'visible'] from:document"></div>
+  <div class="month">
+    <div class="month-bar">
+      <h3>{{.Title}}</h3>
+      {{if .OtherMonth}}<button hx-get="{{.Path}}">Heute</button>{{end}}
+      <button hx-get="{{.Path}}?month={{.Previous}}" aria-label="Voriger Monat" title="Voriger Monat">‹</button>
+      <button hx-get="{{.Path}}?month={{.Next}}" aria-label="Nächster Monat" title="Nächster Monat">›</button>
+    </div>
+    <div class="weekdays" aria-hidden="true">
+      <span class="week-number" title="Kalenderwoche">KW</span><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+    </div>
+    <div class="weeks">
+      {{range .Weeks}}
+      <div class="week">
+        <span class="week-number" title="Kalenderwoche {{.Number}}">{{.Number}}</span>
+        {{range .Days}}
+        <button class="day{{if .Outside}} outside{{end}}{{if .Weekend}} weekend{{end}}{{if .Holiday}} holiday{{end}}{{if .Vacation}} vacation{{end}}"
+          hx-get="{{$path}}?day={{.Key}}" aria-label="{{.Label}}"{{if .Today}} aria-current="date"{{end}} aria-pressed="{{.Selected}}">
+          <span class="day-head"><span class="number">{{.Date.Day}}</span>
+            {{- with .Holiday}}<span class="mark" title="{{.}}">{{.}}</span>{{else}}{{with .Special}}<span class="mark" title="{{.}}">{{.}}</span>{{end}}{{end}}</span>
+          {{range .Entries}}<span class="chip{{if .AllDay}} all-day{{end}}">{{with .Time}}<span class="hint">{{.}}</span> {{end}}{{.Title}}</span>{{end}}
+          {{with .More}}<span class="more">+{{.}}</span>{{end}}
+        </button>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+  </div>
+  <div class="agenda">
+    {{if .Selected}}
+    <div class="month-bar">
+      <h3>{{.SelectedTitle}}</h3>
+      {{template "add" .}}
+      <button hx-get="{{.Path}}{{if .OtherMonth}}?month={{slice .NewDay 0 7}}{{end}}" aria-label="Tag schließen" title="Tag schließen">✕</button>
+    </div>
+    {{with .Selected}}
+    {{with .Holiday}}<p class="day-note holiday">{{.}} <span class="hint">Feiertag</span></p>{{end}}
+    {{with .Special}}<p class="day-note">{{.}}</p>{{end}}
+    {{with .Vacation}}<p class="day-note vacation">{{.}} <span class="hint">Schulferien</span></p>{{end}}
+    <ul class="notes">
+      {{range .Entries}}<li>{{template "entry" .}}</li>{{else}}<li class="hint">Keine Termine</li>{{end}}
+    </ul>
+    {{end}}
+    {{else}}
+    <div class="month-bar">
+      <h3>Nächste Termine</h3>
+      {{template "add" .}}
+    </div>
+    <ul class="notes">
+      {{range .Upcoming}}<li>{{template "entry" .}}</li>{{else}}<li class="hint">Keine Termine im nächsten Jahr</li>{{end}}
+    </ul>
+    {{with .NextHoliday}}<p class="day-note holiday"><span class="hint">Nächster Feiertag</span> {{.}}</p>{{end}}
+    {{with .NextVacation}}<p class="day-note vacation"><span class="hint">Schulferien</span> {{.}}</p>{{end}}
+    {{if .NeedsState}}<p class="day-note"><button class="quiet" hx-get="{{.Path}}/settings">Bundesland wählen</button> <span class="hint">für alle Feiertage und Schulferien</span></p>{{end}}
+    {{end}}
+    <p class="actions">
+      <button class="quiet" hx-get="{{.Path}}/devices">Handy und PC verbinden</button>
+      <button class="quiet" hx-get="{{.Path}}/settings">Einstellungen</button>
+    </p>
+  </div>
+</div>
+{{end}}
+
+{{define "add"}}<button hx-get="{{.Path}}/new?day={{.NewDay}}" aria-label="Neuer Termin" title="Neuer Termin">+</button>{{end}}
+
+{{define "entry"}}
+<button class="entry" hx-get="{{.Path}}/events/{{.EventID}}?day={{.Day}}&key={{.Key}}">
+  <span>{{.Title}}{{if .Recurring}} <span class="hint" role="img" aria-label="wiederholt sich" title="wiederholt sich">↻</span>{{end}}</span>
+  <span class="hint">{{if .ShowDay}}{{.Time}} · {{end}}{{.When}}{{with .Location}} · {{.}}{{end}}</span>
+</button>
+{{end}}
+
+{{define "form"}}
+<form class="event-form" hx-target="#w-{{.InstanceID}}"
+  {{if .EventID}}hx-put="{{.Path}}/events/{{.EventID}}"{{else}}hx-post="{{.Path}}/events"{{end}}>
+  <h3>{{if .EventID}}Termin bearbeiten{{else}}Neuer Termin{{end}}</h3>
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <input type="hidden" name="etag" value="{{.ETag}}">
+  <input type="hidden" name="day" value="{{.Day}}">
+  <label>Titel <input name="title" value="{{.Title}}" maxlength="200" autocomplete="off" required autofocus></label>
+  <label class="check"><input type="checkbox" name="all_day" value="1" {{if .AllDay}}checked{{end}}> Ganztägig</label>
+  <div class="when">
+    <label>Von <input type="date" name="start_date" value="{{.StartDate}}" required></label>
+    <label class="time">Uhrzeit <input type="time" name="start_time" value="{{.StartTime}}"></label>
+    <label>Bis <input type="date" name="end_date" value="{{.EndDate}}" required></label>
+    <label class="time">Uhrzeit <input type="time" name="end_time" value="{{.EndTime}}"></label>
+  </div>
+  <div class="when">
+    <label>Wiederholen
+      <select name="repeat">
+        {{$repeat := .Repeat}}
+        {{range .Options}}<option value="{{.Value}}" {{if eq .Value $repeat}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </label>
+    <label class="until">Letzter Tag (leer: ohne Ende) <input type="date" name="until" value="{{.Until}}"></label>
+  </div>
+  <label>Ort <input name="location" value="{{.Location}}" maxlength="500" autocomplete="off"></label>
+  <label>Notiz <textarea name="description" rows="2">{{.Description}}</textarea></label>
+  {{if and .EventID .Repeat}}<p class="hint">Änderungen gelten für alle Termine dieser Reihe.</p>{{end}}
+  <p class="actions">
+    <button class="primary">Speichern</button>
+    <button type="button" hx-get="{{.Path}}?day={{.Day}}" hx-params="none">Abbrechen</button>
+    {{if .EventID}}
+    {{if .Occurrence}}<button type="button" hx-post="{{.Path}}/events/{{.EventID}}/exclude" hx-params="etag,occurrence,day"
+      hx-vals='{"occurrence": "{{.Occurrence}}"}' hx-confirm="„{{.Title}}“ nur am {{.OccurrenceDate}} absagen?">Nur diesen Tag absagen</button>{{end}}
+    <button type="button" hx-delete="{{.Path}}/events/{{.EventID}}" hx-params="etag,day"
+      hx-confirm="„{{.Title}}“ {{if .Repeat}}mit allen Wiederholungen {{end}}löschen?">{{if .Repeat}}Ganze Reihe löschen{{else}}Löschen{{end}}</button>
+    {{end}}
+  </p>
+</form>
+{{end}}
+
+{{define "settings"}}
+<div class="event-form" hx-target="#w-{{.InstanceID}}">
+  {{with .Notice}}<p role="status">{{.}}</p>{{end}}
+  <form class="event-form" hx-put="{{.Path}}/settings">
+    <h3>Feiertage und Ferien</h3>
+    <label>Bundesland
+      <select name="state">
+        <option value="">Nur bundesweite Feiertage</option>
+        {{$state := .State}}
+        {{range .States}}<option value="{{.Code}}" {{if eq .Code $state}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="special" value="1" {{if .Special}}checked{{end}}> Besondere Tage wie Muttertag, Advent oder Zeitumstellung</label>
+    <label class="check"><input type="checkbox" name="school" value="1" {{if .School}}checked{{end}}> Schulferien</label>
+    <p class="hint">Schulferien kommen von <a href="https://www.openholidaysapi.org/" rel="noreferrer">OpenHolidays</a>. Der Dienst erfährt nur Bundesland und Jahr.</p>
+    <p class="actions"><button class="primary">Speichern</button> <button type="button" hx-get="/w/{{.InstanceID}}" hx-params="none">Zurück</button></p>
+  </form>
+  <form class="event-form" hx-post="{{.Path}}/import" hx-encoding="multipart/form-data">
+    <h3>Import und Export</h3>
+    <label>Termine aus einer .ics-Datei übernehmen <input type="file" name="file" accept=".ics,text/calendar" required></label>
+    <p class="actions"><button>Importieren</button> <a class="button" href="{{.Path}}/export" download>Alle Termine als .ics herunterladen</a></p>
+  </form>
+</div>
+{{end}}
+
+{{define "devices"}}
+<div class="event-form" hx-target="#w-{{.InstanceID}}">
+  <h3>Handy und PC verbinden</h3>
+  {{if .NewPassword}}
+  <div class="secret" role="status">
+    <p>App-Passwort für „{{.NewName}}“. Es wird nur dieses eine Mal angezeigt:</p>
+    <p><code>{{.NewPassword}}</code></p>
+  </div>
+  {{end}}
+  <dl class="access">
+    <dt>Adresse</dt><dd><code>{{.Address}}</code></dd>
+    <dt>Benutzername</dt><dd><code>{{.User}}</code></dd>
+    <dt>Passwort</dt><dd>ein eigenes App-Passwort je Gerät, nicht dein Login-Passwort</dd>
+  </dl>
+  <form class="link-form" hx-post="{{.Path}}/devices">
+    <input name="name" maxlength="50" placeholder="z. B. Handy" aria-label="Name des Geräts" autocomplete="off" required>
+    <button>App-Passwort erstellen</button>
+  </form>
+  {{if .Devices}}
+  <ul class="devices">
+    {{$path := .Path}}
+    {{range .Devices}}
+    <li><span>{{.Name}}<br><span class="hint">{{if .LastUsed.IsZero}}noch nicht benutzt{{else}}zuletzt benutzt am {{.LastUsed.Format "02.01.2006"}}{{end}}</span></span>
+      <button hx-delete="{{$path}}/devices/{{.ID}}" hx-confirm="Zugang „{{.Name}}“ widerrufen? Das Gerät gleicht dann nicht mehr ab.">Widerrufen</button></li>
+    {{end}}
+  </ul>
+  {{end}}
+  <ul class="hint">
+    <li>iPhone, iPad: Einstellungen › Kalender › Accounts › Account hinzufügen › Andere › CalDAV-Account</li>
+    <li>Android: App DAVx⁵ installieren, „Mit URL und Benutzername anmelden“</li>
+    <li>Thunderbird: Neuer Kalender › Im Netzwerk, Adresse und Benutzername eintragen</li>
+    <li>Nur ansehen: <code>{{.Subscription}}</code> abonnieren, mit denselben Zugangsdaten</li>
+  </ul>
+  <p class="actions"><button hx-get="/w/{{.InstanceID}}">Fertig</button></p>
+</div>
+{{end}}

@@ -1,0 +1,32 @@
+{{define "head"}}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homecloud</title>
+  <meta name="theme-color" content="#0d1930">
+  <link rel="preload" href="{{asset "outfit.woff2"}}" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face { font-family: Outfit; font-weight: 100 900; font-display: swap; src: url("{{asset "outfit.woff2"}}") format("woff2"); }
+    @font-face { font-family: Kalam; font-weight: 400; font-display: swap; src: url("{{asset "kalam.woff2"}}") format("woff2"); }
+    @font-face { font-family: Kalam; font-weight: 700; font-display: swap; src: url("{{asset "kalam-bold.woff2"}}") format("woff2"); }
+    :root {
+      --weather-sun: url("{{asset "weather/sun.svg"}}");
+      --weather-stars: url("{{asset "weather/stars.svg"}}");
+      --weather-clouds: url("{{asset "weather/clouds.svg"}}");
+      --weather-rain: url("{{asset "weather/rain.svg"}}");
+      --weather-snow: url("{{asset "weather/snow.svg"}}");
+      --weather-fog: url("{{asset "weather/fog.svg"}}");
+      --weather-bolt: url("{{asset "weather/bolt.svg"}}");
+      --weather-hills: url("{{asset "weather/hills.svg"}}");
+      --weather-hills-snow: url("{{asset "weather/hills-snow.svg"}}");
+    }
+    :root { --scene: url("{{asset "winter.svg"}}"); --postit: url("{{asset "postit.svg"}}"); }
+  </style>
+  <link rel="stylesheet" href="{{asset "app.css"}}">
+{{end}}
+
+{{define "htmx"}}
+  {{/* Auch Fehlerantworten anzeigen, sonst bliebe das Widget stumm. */}}
+  <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "...", "swap": true}]}'>
+  <script src="{{asset "htmx.min.js"}}" defer></script>
+  <script src="{{asset "app.js"}}" defer></script>
+{{end}}
