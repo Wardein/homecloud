@@ -88,15 +88,97 @@ func (s *Service) Login(ctx context.Context, name, password string) (token strin
 		return "", ErrInvalidLogin
 	}
 
-	// Abgelaufene Sitzungen hier aufräumen erspart einen Hintergrundjob.
+	return s.newSession(ctx, id)
+}
+
+// LoginOIDC legt eine Sitzung für jemanden an, der beim externen Anbieter
+// (OpenID Connect) angemeldet ist. Wiedererkannt wird über die beständige
+// sub. Gibt es noch keinen Zugriff, entsteht ein Benutzer unter dem Namen vom
+// Anbieter; gehört der Name schon einem bestehenden Benutzer, wird dessen
+// Konto mit dem Anbieterkonto verbunden.
+func (s *Service) LoginOIDC(ctx context.Context, subject, name string) (string, error) {
+	subject = strings.TrimSpace(subject)
+	name = strings.TrimSpace(name)
+	if subject == "" || name == "" {
+		return "", ErrInvalidLogin
+	}
+
+	var id int64
+	err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE oidc_subject = ?", subject).Scan(&id)
+	if err == nil {
+		return s.newSession(ctx, id)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+
+	// Zu dem Anbieterkonto gibt es noch keinen Zugriff.
+	err = s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE name = ?", name).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// Neuer Benutzer: das Passwort gehört dem Anbieter, hier steht nur
+		// ein Zufallswert, den niemand bei der lokalen Anmeldung nutzen kann.
+		hash, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), bcrypt.DefaultCost)
+		if err != nil {
+			return "", err
+		}
+		res, err := s.db.ExecContext(ctx,
+			"INSERT INTO users (name, password_hash, oidc_subject) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING",
+			name, string(hash), subject)
+		if err != nil {
+			return "", err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return "", err
+		}
+		if n == 1 {
+			if id, err = res.LastInsertId(); err != nil {
+				return "", err
+			}
+			break
+		}
+		// Der Name ist inzwischen vergeben – an das Konto hängt sich unten
+		// das Anbieterkonto an.
+		if err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE name = ?", name).Scan(&id); err != nil {
+			return "", err
+		}
+		return s.verbinden(ctx, subject, id)
+	case err != nil:
+		return "", err
+	default:
+		// Bestehendes Konto mit demselben Namen ans Anbieterkonto anhängen.
+		return s.verbinden(ctx, subject, id)
+	}
+	return s.newSession(ctx, id)
+}
+
+// verbinden hängt ein Konto an das Anbieterkonto. Ein Konto, das schon an ein
+// anderes Anbieterkonto hängt, bleibt zu – das verhindert Verwechslung.
+func (s *Service) verbinden(ctx context.Context, subject string, id int64) (string, error) {
+	res, err := s.db.ExecContext(ctx,
+		"UPDATE users SET oidc_subject = ? WHERE id = ? AND oidc_subject IS NULL", subject, id)
+	if err != nil {
+		return "", err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return "", err
+	} else if n == 0 {
+		return "", ErrInvalidLogin
+	}
+	return s.newSession(ctx, id)
+}
+
+// newSession legt eine Sitzung für einen Benutzer an. Abgelaufene Sitzungen
+// räumt sie dabei auf, das erspart einen Hintergrundjob.
+func (s *Service) newSession(ctx context.Context, userID int64) (string, error) {
 	now := time.Now()
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
 		return "", err
 	}
-	token = rand.Text()
-	_, err = s.db.ExecContext(ctx, "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
-		hashToken(token), id, now.Add(SessionDuration).Unix())
-	if err != nil {
+	token := rand.Text()
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
+		hashToken(token), userID, now.Add(SessionDuration).Unix()); err != nil {
 		return "", err
 	}
 	return token, nil

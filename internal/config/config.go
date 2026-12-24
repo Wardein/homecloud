@@ -15,6 +15,29 @@ type Config struct {
 	// Timezone ist die Zeitzone, in der Termine gelten, z. B. "Europe/Berlin".
 	Timezone string `toml:"timezone"`
 	Files    Files  `toml:"files"`
+	OIDC     OIDC   `toml:"oidc"`
+}
+
+// OIDC schaltet die zusätzliche Anmeldung über einen externen Anbieter ein
+// (OpenID Connect, z. B. Keycloak). Die Anmeldung mit Name und Passwort
+// funktioniert daneben unverändert weiter.
+type OIDC struct {
+	// Enabled zeigt auf der Login-Seite den Knopf zum externen Anbieter.
+	Enabled bool `toml:"enabled"`
+	// Issuer ist die Adresse des Anbieters,
+	// z. B. "https://auth.example.org/realms/master".
+	Issuer string `toml:"issuer"`
+	// ClientID und ClientSecret sind die Werte des Dienstes beim Anbieter.
+	// Ohne Secret muss der Client als öffentlich (PKCE) eingetragen sein.
+	ClientID     string `toml:"client_id"`
+	ClientSecret string `toml:"client_secret"`
+	// RedirectURL ist die genaue Adresse, von der der Anbieter die Browser
+	// zurückholt, z. B. "http://192.168.1.10:8080/oidc/callback".
+	RedirectURL string `toml:"redirect_url"`
+	// AllowedUsers beschränkt die Anmeldung auf diese Anamen (ohne Groß- und
+	// Kleinschreibung). Leer heißt: jeder Benutzer des Anbieters darf sich
+	// anmelden.
+	AllowedUsers []string `toml:"allowed_users"`
 }
 
 // Files beschreibt den Ordner, den das Dateien-Widget zeigt.

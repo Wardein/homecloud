@@ -15,6 +15,12 @@
       </label>
       <button>Anmelden</button>
     </form>
+    {{if .OIDC}}
+    <div class="oidc">
+      <p class="oidc-oder">oder</p>
+      <a href="/oidc/start">Beim Anbieter anmelden</a>
+    </div>
+    {{end}}
   </main>
 </body>
 </html>

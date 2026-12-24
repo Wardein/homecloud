@@ -68,6 +68,7 @@ func (s *server) sessionUser(r *http.Request) (auth.User, error) {
 
 type loginPage struct {
 	CSRF, Name, Error string
+	OIDC              bool // Knopf zur Anmeldung beim Anbieter zeigen
 }
 
 func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +76,10 @@ func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	s.render(w, http.StatusOK, "login.html", loginPage{CSRF: csrfToken(r)})
+	seites := loginPage{CSRF: csrfToken(r), OIDC: s.oidc != nil}
+	// Fehlermeldungen vom Anbieterablauf kommen als Frage in der Adresse.
+	seites.Error = r.URL.Query().Get("error")
+	s.render(w, http.StatusOK, "login.html", seites)
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +90,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.limiter.allow(addr, time.Now()) {
 		s.render(w, http.StatusTooManyRequests, "login.html", loginPage{
-			csrfToken(r), name, "Zu viele Fehlversuche. Bitte warte 30 Sekunden."})
+			CSRF: csrfToken(r), Name: name, OIDC: s.oidc != nil,
+			Error: "Zu viele Fehlversuche. Bitte warte 30 Sekunden."})
 		return
 	}
 
@@ -94,7 +99,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, auth.ErrInvalidLogin) {
 		slog.Warn("Anmeldung fehlgeschlagen", "adresse", addr)
 		s.render(w, http.StatusUnauthorized, "login.html", loginPage{
-			csrfToken(r), name, "Name oder Passwort falsch."})
+			CSRF: csrfToken(r), Name: name, OIDC: s.oidc != nil,
+			Error: "Name oder Passwort falsch."})
 		return
 	}
 	if err != nil {

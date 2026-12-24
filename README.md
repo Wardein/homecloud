@@ -43,6 +43,23 @@ Die Schriften Outfit und Kalam (SIL Open Font License) stammen aus den npm-Paket
 Templates und CSS sind ins Programm eingebettet. Nach Änderungen daran den
 Server neu starten.
 
+## Anmeldung über einen Anbieter (OIDC)
+
+Mit dem Abschnitt `[oidc]` in der Konfiguration (siehe `deploy/config.example.toml`)
+zeigt die Login-Seite zusätzlich einen Knopf zur Anmeldung bei einem
+OpenID-Connect-Anbieter, zum Beispiel Keycloak. Die Anmeldung mit Name und
+Passwort bleibt daneben möglich.
+
+Beim ersten Anmelden über den Anbieter entsteht ein Benutzer mit dem Namen vom
+Anbieter (`preferred_username`); heißt er schon wie ein bestehender Benutzer,
+wird dessen Konto verbunden. Mit `allowed_users` lässt sich die Anmeldung auf
+bestimmte Namen beschränken. Der Anbieter braucht als Weiterleitungs-URL die
+Adresse aus `redirect_url` auf die Sekunde genau, z. B.
+`http://192.168.1.10:8080/oidc/callback`.
+
+`Abmelden` beendet nur die Sitzung in Homecloud; beim Anbieter bleibt der
+Browser angemeldet, der nächste Klick auf den Knopf meldet daher sofort wieder an.
+
 ## Kalender
 
 Termine liegen als iCalendar-Text (RFC 5545) in der Datenbank. Das Programm ist

@@ -87,3 +87,62 @@ func TestSession(t *testing.T) {
 		t.Errorf("abgelaufen: %v, erwartet ErrNoSession", err)
 	}
 }
+
+func TestOIDC(t *testing.T) {
+	s, db := newService(t)
+	ctx := t.Context()
+
+	// Unbekanntes Anbieterkonto: Der Benutzer entsteht mit dem Namen vom Anbieter.
+	token, err := s.LoginOIDC(ctx, "sub-1", "max")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := s.UserBySession(ctx, token)
+	if err != nil || user.Name != "max" {
+		t.Fatalf("Sitzung nach OIDC-Anmeldung: %v %+v", err, user)
+	}
+	// Ohne Passwort kann sich niemand lokal anmelden.
+	if _, err := s.Login(ctx, "max", "irgendwas"); !errors.Is(err, ErrInvalidLogin) {
+		t.Errorf("lokale Anmeldung hätte scheitern müssen, kam %v", err)
+	}
+
+	// Dasselbe Anbieterkonto bleibt sich treu, auch wenn der Name sich ändert.
+	if _, err := s.LoginOIDC(ctx, "sub-1", "anderer-name"); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := db.QueryRow("SELECT name FROM users WHERE oidc_subject = 'sub-1'").Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "max" {
+		t.Errorf("Benutzer heißt %q, erwartet max", name)
+	}
+
+	// Ein bestehendes lokales Konto wird verbunden statt doppelt angelegt.
+	if err := s.CreateUser(ctx, "eva", "geheim-123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoginOIDC(ctx, "sub-2", "eva"); err != nil {
+		t.Fatal(err)
+	}
+	var anzahl int
+	if err := db.QueryRow("SELECT count(*) FROM users").Scan(&anzahl); err != nil {
+		t.Fatal(err)
+	}
+	if anzahl != 2 {
+		t.Errorf("%d Benutzer, erwartet 2", anzahl)
+	}
+	if _, err := s.Login(ctx, "eva", "geheim-123"); err != nil {
+		t.Errorf("die lokale Anmeldung muss weiter gehen, kam %v", err)
+	}
+
+	// Ein Konto, das an ein anderes Anbieterkonto hängt, bleibt zu.
+	if _, err := s.LoginOIDC(ctx, "sub-3", "eva"); !errors.Is(err, ErrInvalidLogin) {
+		t.Errorf("fremdes Anbieterkonto: %v, erwartet ErrInvalidLogin", err)
+	}
+	for _, in := range [][2]string{{"", "max"}, {"sub-9", " "}} {
+		if _, err := s.LoginOIDC(ctx, in[0], in[1]); !errors.Is(err, ErrInvalidLogin) {
+			t.Errorf("LoginOIDC(%q): %v, erwartet ErrInvalidLogin", in, err)
+		}
+	}
+}
