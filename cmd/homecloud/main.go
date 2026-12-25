@@ -143,7 +143,7 @@ func run(configPath string, args []string) error {
 	assistantHandler := assistant.NewHandler(assistant.Options{
 		Events: events, Notes: notestore.NewStore(db), State: calendarWidget.State,
 	})
-	handler, err := server.New(authService, dash, calendar.NewHandler(events), assistantHandler, filesHandler)
+	handler, err := server.New(authService, dash, calendar.NewHandler(events), assistantHandler, filesHandler, cfg.OIDC)
 	if err != nil {
 		return err
 	}

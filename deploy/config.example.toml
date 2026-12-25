@@ -24,3 +24,28 @@ require_mount = true
 protected = []
 # Größte erlaubte Datei beim Hochladen in GB, 0: unbegrenzt
 max_upload_gb = 0
+
+# Anmeldung über einen externen Anbieter (OpenID Connect, z. B. Keycloak).
+# Auskommentiert lassen schaltet sie ab; Name und Passwort gehen immer.
+[oidc]
+enabled = false
+# Anbieteradresse ohne "/.well-known/…", z. B. "https://auth.example.org/realms/master"
+issuer = ""
+# Dienst beim Anbieter; ohne Secret muss er als öffentlicher Client (PKCE)
+# eingetragen sein
+client_id = ""
+client_secret = ""
+# Genaue Adresse, von der der Anbieter zurückholt; muss beim Anbieter
+# eingetragen sein, z. B. "http://192.168.1.10:8080/oidc/callback"
+redirect_url = ""
+# Erlaubte Anamen vom Anbieter (ohne Groß-/Kleinschreibung). Leer: alle
+allowed_users = []
+# true: Name und Passwort sind auf der Login-Seite ausgeblendet, es gibt nur
+# den Knopf zum Anbieter; über …/login?password bleibt das Formular als
+# Ausweg erreichbar, falls der Anbieter ausfällt
+only = false
+# true: Beim Abmelden beendet Homecloud auch die Sitzung beim Anbieter; sonst
+# meldet der Browser sich dort sofort wieder an. Die Rückkehradresse
+# (http(s)://…/login) muss beim Anbieter als "Post logout redirect URI"
+# eingetragen sein.
+logout = true

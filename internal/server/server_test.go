@@ -14,6 +14,7 @@ import (
 
 	"homecloud/internal/auth"
 	"homecloud/internal/calendar"
+	"homecloud/internal/config"
 	"homecloud/internal/dashboard"
 	"homecloud/internal/store"
 	"homecloud/internal/widgets/links"
@@ -52,7 +53,7 @@ func newBrowser(t *testing.T) *browser {
 		t.Fatal(err)
 	}
 	dash.Register(widget)
-	handler, err := New(authService, dash, calendar.NewHandler(calendar.NewStore(db)), http.NotFoundHandler(), nil)
+	handler, err := New(authService, dash, calendar.NewHandler(calendar.NewStore(db)), http.NotFoundHandler(), nil, config.OIDC{})
 	if err != nil {
 		t.Fatal(err)
 	}

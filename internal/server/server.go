@@ -3,6 +3,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"homecloud/internal/auth"
+	"homecloud/internal/config"
 	"homecloud/internal/dashboard"
 	"homecloud/web"
 )
@@ -19,12 +21,14 @@ type server struct {
 	auth      *auth.Service
 	dash      *dashboard.Dashboard
 	limiter   loginLimiter
+	oidc      *oidcLogin // nil: Anmeldung über einen Anbieter ist aus
+	oidcOnly  bool       // Login-Seite bietet nur den Anbieter an
 }
 
 // New baut den HTTP-Handler mit allen Routen. dav beantwortet Kalender-Apps,
 // assistant die Anfragen von KI-Programmen (MCP), files alles unter /files/; nil schaltet
-// den Dateibereich ab.
-func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, files http.Handler) (http.Handler, error) {
+// den Dateibereich ab. oidcCfg schaltet die optionale Anmeldung beim Anbieter.
+func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, files http.Handler, oidcCfg config.OIDC) (http.Handler, error) {
 	templates, err := web.Templates("*.html")
 	if err != nil {
 		return nil, err
@@ -42,6 +46,22 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, f
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.Handle("GET /static/", web.Static())
+
+	if oidcCfg.Enabled {
+		o, err := newOIDC(context.Background(), oidcCfg)
+		if err != nil {
+			// Die Anmeldung beim Anbieter ist optional: ohne sie läuft alles
+			// weiter, nur die lokale Anmeldung bleibt übrig.
+			slog.Warn("Anmeldung über den Anbieter deaktiviert", "err", err)
+		} else {
+			s.oidc = o
+			s.oidcOnly = oidcCfg.Only
+			mux.HandleFunc("GET /oidc/start", o.start)
+			mux.HandleFunc("GET /oidc/callback", s.oidcCallback(o))
+			mux.HandleFunc("/oidc/claim", s.oidcClaim(o))
+		}
+	}
+
 	if files != nil {
 		mux.Handle("GET /files", s.requireLogin(s.filePage))
 		mux.Handle("/files/", s.requireLogin(files.ServeHTTP))

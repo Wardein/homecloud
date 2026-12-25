@@ -68,6 +68,15 @@ func (s *server) sessionUser(r *http.Request) (auth.User, error) {
 
 type loginPage struct {
 	CSRF, Name, Error string
+	OIDC              bool // Knopf zur Anmeldung beim Anbieter zeigen
+	Only              bool // Name und Passwort sind ganz ausgeblendet
+	PasswordFlucht    bool // Formular bleibt offen, auch wenn nur der Anbieter erlaubt wäre
+}
+
+// claimPage ist die Seite, auf der ein Anbieterkonto gegen das Passwort des
+// gleichnamigen Homecloud-Kontos verbunden wird.
+type claimPage struct {
+	CSRF, Name, Error string
 }
 
 func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -75,10 +84,30 @@ func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	s.render(w, http.StatusOK, "login.html", loginPage{CSRF: csrfToken(r)})
+	seites := loginPage{CSRF: csrfToken(r), OIDC: s.oidc != nil, Only: s.oidc != nil && s.oidcOnly}
+	// Fehlermeldungen vom Anbieterablauf kommen als festes Kürzel in der
+	// Adresse; nur bekannte Kürzel bekommen ihren Text.
+	seites.Error = oidcFehler[r.URL.Query().Get("error")]
+	// Fällt der Anbieter im laufenden Betrieb aus, führt /login?password zurück
+	// zum Formular – sonst sperrt only = true bis zum Neustart alle aus.
+	if r.URL.Query().Has("password") {
+		seites.Only, seites.PasswordFlucht = false, true
+	}
+	// Ohne anderes Login gleich zum Anbieter, damit die Seite ein Klick spart.
+	if seites.Only && seites.Error == "" {
+		http.Redirect(w, r, "/oidc/start", http.StatusSeeOther)
+		return
+	}
+	s.render(w, http.StatusOK, "login.html", seites)
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	if s.oidc != nil && s.oidcOnly && !r.URL.Query().Has("password") {
+		// Ohne Formular gibt es hier nichts zu versuchen. Der Ausweg über
+		// /login?password bleibt erlaubt, falls der Anbieter ausfällt.
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
 	name := r.PostFormValue("name")
 	addr, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -86,7 +115,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.limiter.allow(addr, time.Now()) {
 		s.render(w, http.StatusTooManyRequests, "login.html", loginPage{
-			csrfToken(r), name, "Zu viele Fehlversuche. Bitte warte 30 Sekunden."})
+			CSRF: csrfToken(r), Name: name, OIDC: s.oidc != nil,
+			Error: "Zu viele Fehlversuche. Bitte warte 30 Sekunden."})
 		return
 	}
 
@@ -94,7 +124,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, auth.ErrInvalidLogin) {
 		slog.Warn("Anmeldung fehlgeschlagen", "adresse", addr)
 		s.render(w, http.StatusUnauthorized, "login.html", loginPage{
-			csrfToken(r), name, "Name oder Passwort falsch."})
+			CSRF: csrfToken(r), Name: name, OIDC: s.oidc != nil,
+			Error: "Name oder Passwort falsch."})
 		return
 	}
 	if err != nil {
@@ -107,14 +138,26 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	ziel := "/login"
+	c, err := r.Cookie(sessionCookie)
+	if err == nil {
+		// Beim Anbieter ebenfalls abmelden, sonst meldet er den Browser gleich
+		// wieder an und Ausloggen wirkt wirkungslos. Nötig ist der id_token
+		// der Sitzung; bei lokaler Anmeldung gibt es ihn nicht.
+		if s.oidc != nil {
+			if roh, err := s.auth.SessionIDToken(r.Context(), c.Value); err == nil {
+				if anbieter := s.oidc.providerLogout(roh); anbieter != "" {
+					ziel = anbieter
+				}
+			}
+		}
 		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
 			serverError(w, "Abmeldung", err)
 			return
 		}
 	}
 	setCookie(w, r, sessionCookie, "", -time.Second)
-	http.Redirect(w, r, "/login", http.StatusSeeOther)
+	http.Redirect(w, r, ziel, http.StatusSeeOther)
 }
 
 // setCookie setzt ein Cookie; maxAge 0 heißt: bis der Browser schließt,

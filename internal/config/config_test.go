@@ -38,10 +38,28 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLogoutStandard(t *testing.T) {
+	cfg, err := Load(write(t, "[oidc]\nenabled = true\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.OIDC.Logout {
+		t.Error("logout soll standardmäßig an sein – sonst wirkt Abmelden nicht")
+	}
+	cfg, err = Load(write(t, "[oidc]\nenabled = true\nlogout = false\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OIDC.Logout {
+		t.Error("logout = false muss durchkommen")
+	}
+}
+
 func TestLoadErrors(t *testing.T) {
 	for name, path := range map[string]string{
 		"Datei fehlt":           filepath.Join(t.TempDir(), "fehlt.toml"),
 		"unbekannter Schlüssel": write(t, `lisen = ":8080"`),
+		"oidc only ohne oidc":   write(t, "[oidc]\nonly = true\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Load(path); err == nil {

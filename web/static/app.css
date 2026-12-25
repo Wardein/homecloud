@@ -147,6 +147,37 @@ header :is(button, .button, select) {
   background: #ffdcc3;
 }
 
+/* Anmeldung über einen externen Anbieter: Knopf unter dem Formular. */
+.login .oidc {
+  margin-top: 1.25rem;
+}
+
+.login .oidc-oder {
+  margin: 0 0 0.75rem;
+  text-align: center;
+  color: var(--line);
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+}
+
+.login .oidc a {
+  display: block;
+  padding: 0.75rem;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+
+.login .oidc a:hover {
+  border-color: var(--accent);
+}
+
 @media (max-width: 26rem) {
   .login {
     margin-inline: 1rem;
