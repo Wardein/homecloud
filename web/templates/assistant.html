@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  {{template "head"}}
+  {{template "htmx"}}
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
+  <header>
+    <strong>KI-Zugang</strong>
+    <a class="button" href="/">Startseite</a>
+  </header>
+  <main class="file-page">
+    <section class="widget">
+      <div id="assistant">{{template "assistant-access" .}}</div>
+    </section>
+  </main>
+</body>
+</html>
+
+{{define "assistant-access"}}
+<div class="event-form assistant-access" hx-target="#assistant">
+  <p>Hier gibst du KI-Programmen Zugriff auf Kalender und Notizen. Es klappt mit jedem Programm, das MCP über HTTP mit eigenem Schlüssel unterstützt. Löschen können sie nichts.</p>
+  {{if .NewToken}}
+  <div class="secret" role="status">
+    <p>Zugang „{{.NewName}}“ ist angelegt. Der Schlüssel wird nur dieses eine Mal angezeigt:</p>
+    <dl class="access">
+      <dt>Adresse</dt><dd><code>{{.Address}}</code></dd>
+      <dt>Schlüssel</dt><dd><code>{{.NewToken}}</code></dd>
+    </dl>
+    <p>So verbindest du dein Programm:</p>
+    <details name="program">
+      <summary>Claude Code</summary>
+      <p>Im Terminal ausführen:</p>
+      <pre><code>claude mcp add --transport http --scope user homecloud {{.Address}} --header "Authorization: Bearer {{.NewToken}}"</code></pre>
+    </details>
+    <details name="program">
+      <summary>Gemini CLI</summary>
+      <p>Im Terminal ausführen:</p>
+      <pre><code>gemini mcp add --transport http --scope user homecloud {{.Address}} --header "Authorization: Bearer {{.NewToken}}"</code></pre>
+    </details>
+    <details name="program">
+      <summary>Codex von OpenAI</summary>
+      <p>In die Datei <code>~/.codex/config.toml</code> eintragen:</p>
+      <pre><code>[mcp_servers.homecloud]
+url = "{{.Address}}"
+http_headers = { Authorization = "Bearer {{.NewToken}}" }</code></pre>
+    </details>
+    <details name="program">
+      <summary>LM Studio und andere</summary>
+      <p>In die Datei <code>mcp.json</code> des Programms eintragen. Manche Programme schreiben es etwas anders, Adresse und Schlüssel bleiben gleich:</p>
+      <pre><code>{
+  "mcpServers": {
+    "homecloud": {
+      "url": "{{.Address}}",
+      "headers": { "Authorization": "Bearer {{.NewToken}}" }
+    }
+  }
+}</code></pre>
+    </details>
+    <p>Danach das Programm neu starten und zum Beispiel fragen: „Was steht diese Woche in meinem Kalender?“</p>
+  </div>
+  {{end}}
+  {{$levels := .Levels}}
+  {{if .Accesses}}
+  <ul class="devices">
+    {{range .Accesses}}
+    {{$calendar := .Calendar}}{{$notes := .Notes}}
+    <li>
+      <span>{{.Name}}<br><span class="hint">{{if .LastUsed.IsZero}}noch nicht benutzt{{else}}zuletzt benutzt am {{.LastUsed.Format "02.01.2006"}}{{end}}</span></span>
+      <form class="rights" hx-put="/assistant/{{.ID}}" hx-trigger="change">
+        <label>Kalender <select name="calendar" autocomplete="off">{{range $levels}}<option value="{{.Value}}" {{if eq .Value $calendar}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+        <label>Notizen <select name="notes" autocomplete="off">{{range $levels}}<option value="{{.Value}}" {{if eq .Value $notes}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      </form>
+      <button hx-delete="/assistant/{{.ID}}" hx-confirm="Zugang „{{.Name}}“ widerrufen? Das Programm kommt damit nicht mehr an deine Daten.">Widerrufen</button>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+  <form class="event-form" hx-post="/assistant">
+    <h3>Neuer Zugang</h3>
+    <label>Name <input name="name" maxlength="50" placeholder="z. B. Laptop" autocomplete="off" required></label>
+    <div class="rights">
+      <label>Kalender <select name="calendar" autocomplete="off">{{range $levels}}<option value="{{.Value}}" {{if eq .Value 1}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>Notizen <select name="notes" autocomplete="off">{{range $levels}}<option value="{{.Value}}" {{if eq .Value 1}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    </div>
+    <p class="actions"><button class="primary">Zugang anlegen</button></p>
+  </form>
+  <p class="hint">Was das Programm liest, bekommt der Anbieter der KI. Nur mit einem Modell auf deinem eigenen Gerät bleibt alles zu Hause. Geänderte Rechte gelten sofort.</p>
+</div>
+{{end}}

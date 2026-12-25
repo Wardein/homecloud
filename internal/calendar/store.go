@@ -141,9 +141,22 @@ func (s *Store) Between(ctx context.Context, userID int64, from, to time.Time) (
 	return all, nil
 }
 
-func (s *Store) Create(ctx context.Context, userID int64, d Details) error {
-	_, err := s.put(ctx, userID, newName(), newCalendar(d), nil)
-	return err
+func (s *Store) Create(ctx context.Context, userID int64, d Details) (Event, error) {
+	return s.put(ctx, userID, newName(), newCalendar(d), nil)
+}
+
+// Search findet Termine, in deren Titel, Ort oder Notiz der Text vorkommt.
+// Wiederholungen zählen als ein Termin. Zuletzt begonnene stehen vorn.
+func (s *Store) Search(ctx context.Context, userID int64, text string) ([]Event, error) {
+	list, err := query(ctx, s.db, " ORDER BY starts_at DESC, id DESC", userID)
+	if err != nil {
+		return nil, err
+	}
+	text = strings.ToLower(text)
+	return slices.DeleteFunc(list, func(e Event) bool {
+		d := e.Details()
+		return !strings.Contains(strings.ToLower(d.Title+"\n"+d.Location+"\n"+d.Description), text)
+	}), nil
 }
 
 func newName() string { return strings.ToLower(rand.Text()) + ".ics" }

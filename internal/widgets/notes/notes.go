@@ -5,28 +5,23 @@ package notes
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"homecloud/internal/dashboard"
+	"homecloud/internal/notes"
 	"homecloud/web"
 )
 
-// postitTitle ist der Name der Notiz, die das Postit-Widget zeigt.
-const postitTitle = "Postit"
-
 type Widget struct {
 	db        *sql.DB
+	store     *notes.Store
 	dash      *dashboard.Dashboard
 	templates *template.Template
 	postit    bool
@@ -38,7 +33,7 @@ func New(db *sql.DB, dash *dashboard.Dashboard) (*Widget, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Widget{db: db, dash: dash, templates: templates}, nil
+	return &Widget{db: db, store: notes.NewStore(db), dash: dash, templates: templates}, nil
 }
 
 // NewPostit liefert das Widget für die Notiz namens "Postit".
@@ -60,7 +55,7 @@ func (n *Widget) Type() string {
 
 func (n *Widget) Title() string {
 	if n.postit {
-		return postitTitle
+		return notes.PostitTitle
 	}
 	return "Notizen"
 }
@@ -83,32 +78,7 @@ func (n *Widget) Routes(mux *http.ServeMux) {
 	}
 }
 
-type note struct {
-	ID      int64
-	Title   string
-	Body    string
-	Pinned  bool
-	Updated time.Time
-}
-
-// OwnTitle ist der Titel, sofern er nicht nur aus der ersten Textzeile stammt.
-// Sonst stünde er in der Notiz doppelt und bliebe beim Bearbeiten veraltet stehen.
-// Der Name des Postits ist immer ein eigener, sonst ginge er beim Schreiben verloren.
-func (n note) OwnTitle() string {
-	if n.Title == titleFromBody(n.Body) && !n.isPostit() {
-		return ""
-	}
-	return n.Title
-}
-
-func (n note) isPostit() bool { return strings.EqualFold(n.Title, postitTitle) }
-
-// Base kennzeichnet den Stand von Titel und Text. Der Browser schickt ihn beim
-// Speichern mit; so fällt auf, wenn die Notiz woanders geändert wurde.
-func (n note) Base() string {
-	sum := sha256.Sum256([]byte(n.Title + "\x00" + n.Body))
-	return hex.EncodeToString(sum[:8])
-}
+type note = notes.Note
 
 // noteView ist eine einzelne Notiz in einer Widget-Instanz, zum Lesen oder im
 // Formular. Eine neue Notiz hat die ID 0.
@@ -139,7 +109,7 @@ func (n *Widget) Render(ctx context.Context, inst dashboard.Instance) (template.
 	} else {
 		name = "list"
 		var list []note
-		list, err = n.list(ctx, inst.UserID)
+		list, err = n.store.List(ctx, inst.UserID)
 		data = struct {
 			InstanceID int64
 			Notes      []note
@@ -156,10 +126,9 @@ func (n *Widget) Render(ctx context.Context, inst dashboard.Instance) (template.
 // renderPostit zeigt die Notiz namens "Postit" oder, wenn es sie noch nicht
 // gibt, ein leeres Blatt zum Losschreiben.
 func (n *Widget) renderPostit(ctx context.Context, inst dashboard.Instance) (string, any, error) {
-	saved, err := scan(n.db.QueryRowContext(ctx,
-		selectNotes+" AND title = ? COLLATE NOCASE ORDER BY id LIMIT 1", inst.UserID, postitTitle))
+	saved, err := n.store.Postit(ctx, inst.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "form", n.view(inst, note{Title: postitTitle}), nil
+		return "form", n.view(inst, note{Title: notes.PostitTitle}), nil
 	}
 	if err != nil {
 		return "", nil, err
@@ -234,24 +203,14 @@ func (n *Widget) create(w http.ResponseWriter, r *http.Request, inst dashboard.I
 	if !ok {
 		return nil
 	}
-	// Das Postit gibt es nur einmal, auch wenn zwei leere Blätter offen waren.
-	res, err := n.db.ExecContext(r.Context(), `
-		INSERT INTO notes (user_id, title, body, updated_at)
-		SELECT ?1, ?2, ?3, ?4
-		WHERE NOT ?5 OR NOT EXISTS (SELECT 1 FROM notes WHERE user_id = ?1 AND title = ?2 COLLATE NOCASE)`,
-		inst.UserID, in.Title, in.Body, time.Now().Unix(), n.postit)
+	saved, err := n.store.Create(r.Context(), inst.UserID, in, n.postit)
+	if errors.Is(err, notes.ErrConflict) {
+		return writeConflict(w)
+	}
 	if err != nil {
 		return err
 	}
-	if count, err := res.RowsAffected(); err != nil {
-		return err
-	} else if count == 0 {
-		return writeConflict(w)
-	}
-	if in.ID, err = res.LastInsertId(); err != nil {
-		return err
-	}
-	return writeSaved(w, in)
+	return writeSaved(w, saved)
 }
 
 func (n *Widget) update(w http.ResponseWriter, r *http.Request, _ dashboard.Instance, saved note) error {
@@ -275,11 +234,7 @@ func (n *Widget) checkTask(w http.ResponseWriter, r *http.Request, _ dashboard.I
 	if err != nil {
 		return err
 	}
-	in := note{Title: saved.Title, Body: body}
-	if saved.OwnTitle() == "" {
-		in.Title = titleFromBody(body)
-	}
-	return n.save(w, r, saved, in)
+	return n.save(w, r, saved, saved.WithBody(body))
 }
 
 // save schreibt Titel und Text aus in, sofern der Browser vom gespeicherten
@@ -288,19 +243,14 @@ func (n *Widget) save(w http.ResponseWriter, r *http.Request, saved, in note) er
 	if r.PostForm.Get("base") != saved.Base() {
 		return writeConflict(w)
 	}
-	res, err := n.db.ExecContext(r.Context(),
-		"UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE id = ? AND title = ? AND body = ?",
-		in.Title, in.Body, time.Now().Unix(), saved.ID, saved.Title, saved.Body)
+	saved, err := n.store.Update(r.Context(), saved, in)
+	if errors.Is(err, notes.ErrConflict) {
+		return writeConflict(w)
+	}
 	if err != nil {
 		return err
 	}
-	if count, err := res.RowsAffected(); err != nil {
-		return err
-	} else if count == 0 {
-		return writeConflict(w)
-	}
-	in.ID = saved.ID
-	return writeSaved(w, in)
+	return writeSaved(w, saved)
 }
 
 func writeConflict(w http.ResponseWriter) error {
@@ -325,57 +275,11 @@ func (n *Widget) readForm(w http.ResponseWriter, r *http.Request) (note, bool) {
 		Body: strings.ReplaceAll(r.PostForm.Get("body"), "\r\n", "\n"),
 	}
 	if n.postit {
-		in.Title = postitTitle
+		in.Title = notes.PostitTitle
 	} else if in.Title == "" {
-		in.Title = titleFromBody(in.Body)
+		in.Title = notes.TitleFromBody(in.Body)
 	}
 	return in, true
-}
-
-// listPrefix sind Listen- und Überschriftzeichen am Zeilenanfang.
-var listPrefix = regexp.MustCompile(`^(?:[#>\-*+\s]|\d+[.)]\s|\[[ xX]\]\s)+`)
-
-// inlineMarks sind die Zeichen der Werkzeugleiste; im Titel stören sie nur.
-var inlineMarks = strings.NewReplacer("**", "", "~~", "", "==", "")
-
-func titleFromBody(body string) string {
-	const maxLength = 60
-	line, _, _ := strings.Cut(strings.TrimSpace(body), "\n")
-	title := []rune(strings.TrimSpace(listPrefix.ReplaceAllString(inlineMarks.Replace(line)+" ", "")))
-	if len(title) > maxLength {
-		return string(title[:maxLength]) + "…"
-	}
-	if len(title) == 0 && line != "" {
-		return "Ohne Titel" // etwa eine Notiz, die mit einer Trennlinie beginnt
-	}
-	return string(title)
-}
-
-const selectNotes = "SELECT id, title, body, pinned, updated_at FROM notes WHERE user_id = ?"
-
-func scan(row interface{ Scan(...any) error }) (note, error) {
-	var n note
-	var updated int64
-	err := row.Scan(&n.ID, &n.Title, &n.Body, &n.Pinned, &updated)
-	n.Updated = time.Unix(updated, 0)
-	return n, err
-}
-
-func (n *Widget) list(ctx context.Context, userID int64) ([]note, error) {
-	rows, err := n.db.QueryContext(ctx, selectNotes+" ORDER BY pinned DESC, updated_at DESC, id DESC", userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var list []note
-	for rows.Next() {
-		item, err := scan(rows)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, item)
-	}
-	return list, rows.Err()
 }
 
 // find lädt die Notiz aus dem Pfad, sofern sie dem Benutzer gehört.
@@ -384,7 +288,7 @@ func (n *Widget) find(r *http.Request, inst dashboard.Instance) (note, error) {
 	if err != nil {
 		return note{}, errors.Join(sql.ErrNoRows, err)
 	}
-	return scan(n.db.QueryRowContext(r.Context(), selectNotes+" AND id = ?", inst.UserID, id))
+	return n.store.Get(r.Context(), inst.UserID, id)
 }
 
 func (n *Widget) withNote(next func(http.ResponseWriter, *http.Request, dashboard.Instance, note) error) dashboard.InstanceHandler {

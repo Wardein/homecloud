@@ -52,7 +52,7 @@ func newBrowser(t *testing.T) *browser {
 		t.Fatal(err)
 	}
 	dash.Register(widget)
-	handler, err := New(authService, dash, calendar.NewHandler(calendar.NewStore(db)), nil)
+	handler, err := New(authService, dash, calendar.NewHandler(calendar.NewStore(db)), http.NotFoundHandler(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

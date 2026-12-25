@@ -61,6 +61,31 @@ widerrufen lässt. Das Login-Passwort gilt für CalDAV nicht.
 Ohne HTTPS gehen App-Passwörter unverschlüsselt durchs Netz. Den Abgleich daher nur
 im Heimnetz oder über ein VPN nutzen.
 
+## KI-Zugang
+
+KI-Programme können auf Kalender und Notizen zugreifen, über den offenen Standard
+Model Context Protocol (MCP). Das ist an keinen Anbieter gebunden: Nötig ist ein
+Programm, das MCP über „Streamable HTTP“ mit eigenem `Authorization`-Header
+unterstützt. Ohne angelegten Zugang ist die Schnittstelle gesperrt.
+
+1. In Homecloud oben auf „KI“ gehen (am Handy: im Kalender „KI verbinden“), einen
+   Zugang anlegen und die Rechte für Kalender und Notizen wählen.
+2. Adresse und Schlüssel im Programm eintragen. Für Claude Code, Gemini CLI, Codex
+   und Programme mit `mcp.json` wie LM Studio zeigt die Seite fertige Vorlagen.
+
+Die KI kann lesen und, wenn erlaubt, Termine anlegen und ändern sowie Notizen
+anlegen und ergänzen. Löschen kann sie nichts. Jeder Zugang lässt sich einzeln
+widerrufen; geänderte Rechte gelten sofort. Welche Werkzeuge benutzt wurden, steht
+ohne Inhalte im Protokoll des Dienstes.
+
+- **Heimnetz:** Das Programm muss Homecloud erreichen. Web-Chats, die aus der Cloud
+  des Anbieters zugreifen, etwa ChatGPT oder claude.ai, kommen nicht ins Heimnetz.
+- **Verschlüsselung:** Der Schlüssel geht wie bei den Kalender-Apps im Heimnetz
+  unverschlüsselt über die Leitung. Von unterwegs deshalb nur per VPN nutzen.
+- **Auf dem Pi selbst:** Ein KI-Programm, das dort Befehle ausführen darf, gehört in
+  einen eigenen Linux-Benutzer ohne `sudo`. Sonst gelten die Grenzen dieses Zugangs
+  für es nicht.
+
 ## Dateien
 
 Das Widget zeigt einen Ordner des Servers, zum Beispiel den, den auch Samba

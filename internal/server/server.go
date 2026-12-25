@@ -22,8 +22,9 @@ type server struct {
 }
 
 // New baut den HTTP-Handler mit allen Routen. dav beantwortet Kalender-Apps,
-// files alles unter /files/; nil schaltet den Dateibereich ab.
-func New(authService *auth.Service, dash *dashboard.Dashboard, dav, files http.Handler) (http.Handler, error) {
+// assistant die Anfragen von KI-Programmen (MCP), files alles unter /files/; nil schaltet
+// den Dateibereich ab.
+func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, files http.Handler) (http.Handler, error) {
 	templates, err := web.Templates("*.html")
 	if err != nil {
 		return nil, err
@@ -33,6 +34,10 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, files http.H
 	mux := http.NewServeMux()
 	mux.Handle("GET /{$}", s.requireLogin(s.index))
 	mux.Handle("GET /edit", s.requireLogin(s.edit))
+	mux.Handle("GET /assistant", s.requireLogin(s.assistantPage))
+	mux.Handle("POST /assistant", s.requireLogin(s.addAssistant))
+	mux.Handle("PUT /assistant/{id}", s.requireLogin(s.setAssistant))
+	mux.Handle("DELETE /assistant/{id}", s.requireLogin(s.removeAssistant))
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
@@ -47,13 +52,14 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, files http.H
 	mux.Handle("/w/", s.requireLogin(widgetMux.ServeHTTP))
 	mux.Handle("/api/", s.requireLogin(widgetMux.ServeHTTP))
 
-	// Kalender-Apps haben weder Cookie noch CSRF-Token, sondern melden sich bei
-	// jeder Anfrage mit ihrem App-Passwort an.
+	// Kalender-Apps und KI-Programme haben weder Cookie noch CSRF-Token, sondern
+	// melden sich bei jeder Anfrage mit ihrem eigenen Zugang an.
 	outer := http.NewServeMux()
 	outer.Handle("/", csrf(mux))
 	outer.Handle("/dav/", s.requireAppPassword(dav))
 	outer.Handle("/.well-known/caldav", s.requireAppPassword(dav))
 	outer.Handle("PROPFIND /{$}", s.requireAppPassword(dav))
+	outer.Handle("/mcp", s.requireAssistantAccess(assistant))
 	return logRequests(outer), nil
 }
 

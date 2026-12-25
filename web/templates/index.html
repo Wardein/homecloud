@@ -9,6 +9,7 @@
 <body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
   <header>
     <strong>Homecloud</strong>
+    <a class="button assistant-link" href="/assistant">KI</a>
     <a class="button" href="/edit">Bearbeiten</a>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">

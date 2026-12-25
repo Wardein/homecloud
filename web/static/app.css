@@ -1497,3 +1497,55 @@ button:disabled {
   height: 0.4rem;
   accent-color: var(--accent);
 }
+
+/* Zugänge für KI-Programme */
+.assistant-access {
+  max-width: none;
+}
+
+.assistant-access .devices li {
+  flex-wrap: wrap;
+}
+
+.assistant-access .devices li > span {
+  flex: 1 1 9rem;
+}
+
+.rights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.rights label {
+  flex: 1 1 12rem;
+}
+
+/* Auf dem Handy führt der Weg über den Kalender. */
+@media (max-width: 30rem) {
+  .assistant-link {
+    display: none;
+  }
+}
+
+.assistant-access .secret code {
+  font-size: 0.95rem;
+  white-space: pre-wrap;
+}
+
+.assistant-access pre {
+  margin: 0.75rem 0;
+}
+
+.assistant-access details {
+  border-top: 1px solid var(--line);
+}
+
+.assistant-access summary {
+  padding: 0.6rem 0;
+  cursor: pointer;
+}
+
+.assistant-access .access {
+  margin: 0.75rem 0;
+}

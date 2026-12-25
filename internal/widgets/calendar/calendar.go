@@ -85,6 +85,21 @@ func readSettings(inst dashboard.Instance) (settings, error) {
 	return s, err
 }
 
+// State liefert das Bundesland aus dem ersten Kalender des Benutzers.
+func (c *Widget) State(ctx context.Context, userID int64) (string, error) {
+	instances, err := c.dash.Instances(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	for _, inst := range instances {
+		if inst.Type == c.Type() {
+			s, err := readSettings(inst)
+			return s.State, err
+		}
+	}
+	return "", nil
+}
+
 func (c *Widget) Render(ctx context.Context, inst dashboard.Instance) (template.HTML, error) {
 	now := time.Now()
 	v, err := c.monthView(ctx, inst, now, nil, now)
@@ -187,14 +202,6 @@ func (f *form) details() (d calendar.Details, ok bool) {
 		Title: f.Title, Location: f.Location, Description: f.Description,
 		AllDay: f.AllDay, Repeat: f.Repeat,
 	}
-	if d.Title == "" {
-		f.Error = "Bitte einen Titel eingeben."
-		return d, false
-	}
-	if utf8.RuneCountInString(d.Title) > 200 || utf8.RuneCountInString(d.Location) > 500 || len(d.Description) > 100_000 {
-		f.Error = "Der Text ist zu lang."
-		return d, false
-	}
 	startDay, okStart := parseDay(f.StartDate)
 	endDay, okEnd := parseDay(f.EndDate)
 	if !okStart || !okEnd {
@@ -211,21 +218,21 @@ func (f *form) details() (d calendar.Details, ok bool) {
 			return d, false
 		}
 	}
-	if d.End.Before(d.Start) || endDay.Before(startDay) {
-		f.Error = "Das Ende liegt vor dem Anfang."
-		return d, false
-	}
-	if !f.Repeat.Valid() || f.Repeat == calendar.Custom && f.EventID == 0 {
+	if f.Repeat == calendar.Custom && f.EventID == 0 {
 		f.Error = "Unbekannte Wiederholung."
 		return d, false
 	}
 	if f.Until != "" && f.Repeat != calendar.Never && f.Repeat != calendar.Custom {
 		until, ok := parseDay(f.Until)
-		if !ok || until.Before(startDay) {
-			f.Error = "Die Wiederholung endet vor dem ersten Termin."
+		if !ok {
+			f.Error = "Bitte ein gültiges Datum eingeben."
 			return d, false
 		}
 		d.Until = until
+	}
+	if err := d.Check(); err != nil {
+		f.Error = err.Error()
+		return d, false
 	}
 	return d, true
 }
@@ -309,7 +316,7 @@ func (c *Widget) save(w http.ResponseWriter, r *http.Request, inst dashboard.Ins
 	}
 	var err error
 	if isNew {
-		err = c.store.Create(r.Context(), inst.UserID, d)
+		_, err = c.store.Create(r.Context(), inst.UserID, d)
 	} else {
 		err = c.store.Update(r.Context(), inst.UserID, f.EventID, f.ETag, d)
 	}

@@ -2,10 +2,12 @@ package calendar
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/emersion/go-ical"
 )
@@ -48,6 +50,23 @@ type Details struct {
 	End         time.Time // ausschließlich, wie bei Occurrence
 	Repeat      Repeat
 	Until       time.Time // letzter Tag der Wiederholung, null: ohne Ende
+}
+
+// Check prüft die Angaben. Der Fehler ist ein ganzer Satz für den Benutzer.
+func (d Details) Check() error {
+	switch {
+	case d.Title == "":
+		return errors.New("Bitte einen Titel eingeben.")
+	case utf8.RuneCountInString(d.Title) > 200 || utf8.RuneCountInString(d.Location) > 500 || len(d.Description) > 100_000:
+		return errors.New("Der Text ist zu lang.")
+	case d.End.Before(d.Start) || d.AllDay && !d.End.After(d.Start):
+		return errors.New("Das Ende liegt vor dem Anfang.")
+	case !d.Repeat.Valid():
+		return errors.New("Unbekannte Wiederholung.")
+	case !d.Until.IsZero() && d.Until.Before(date(d.Start.Year(), d.Start.Month(), d.Start.Day())):
+		return errors.New("Die Wiederholung endet vor dem ersten Termin.")
+	}
+	return nil
 }
 
 // Details liest die Angaben des Termins. Bei einer Reihe gelten sie für den

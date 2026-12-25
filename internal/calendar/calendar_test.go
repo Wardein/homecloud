@@ -135,7 +135,7 @@ func TestDetailsRoundTrip(t *testing.T) {
 		Title: "Zahnarzt; Dr. Müller, 2. Stock", Description: "Zeile 1\nZeile 2", Location: "Köln",
 		Start: at("2026-12-28 10:00"), End: at("2026-12-28 11:00"), Repeat: Weekly, Until: at("2027-01-11 00:00"),
 	}
-	if err := s.Create(t.Context(), 1, in); err != nil {
+	if _, err := s.Create(t.Context(), 1, in); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, s.starts(t, "2026-12-01", "2027-03-01"),
@@ -210,7 +210,7 @@ func TestUpdateKeepsForeignData(t *testing.T) {
 
 func TestExclude(t *testing.T) {
 	s := newStore(t)
-	if err := s.Create(t.Context(), 1, Details{Title: "x", Start: at("2026-03-28 09:00"), End: at("2026-03-28 10:00"), Repeat: Daily}); err != nil {
+	if _, err := s.Create(t.Context(), 1, Details{Title: "x", Start: at("2026-03-28 09:00"), End: at("2026-03-28 10:00"), Repeat: Daily}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := s.Between(t.Context(), 1, at("2026-03-29 00:00"), at("2026-03-30 00:00"))
@@ -246,7 +246,7 @@ func TestExportEmptyAndFolded(t *testing.T) {
 		t.Fatal(buf.String(), err)
 	}
 	title := strings.Repeat("Übergröße ", 20) + "Ende"
-	if err := s.Create(t.Context(), 1, Details{Title: title, Start: at("2026-01-05 09:00"), End: at("2026-01-05 10:00")}); err != nil {
+	if _, err := s.Create(t.Context(), 1, Details{Title: title, Start: at("2026-01-05 09:00"), End: at("2026-01-05 10:00")}); err != nil {
 		t.Fatal(err)
 	}
 	buf.Reset()

@@ -19,11 +19,13 @@ import (
 
 	"golang.org/x/term"
 
+	"homecloud/internal/assistant"
 	"homecloud/internal/auth"
 	"homecloud/internal/calendar"
 	"homecloud/internal/config"
 	"homecloud/internal/dashboard"
 	"homecloud/internal/files"
+	notestore "homecloud/internal/notes"
 	"homecloud/internal/server"
 	"homecloud/internal/store"
 	calendarwidget "homecloud/internal/widgets/calendar"
@@ -138,7 +140,10 @@ func run(configPath string, args []string) error {
 		filesHandler = filesWidget.Handler()
 	}
 
-	handler, err := server.New(authService, dash, calendar.NewHandler(events), filesHandler)
+	assistantHandler := assistant.NewHandler(assistant.Options{
+		Events: events, Notes: notestore.NewStore(db), State: calendarWidget.State,
+	})
+	handler, err := server.New(authService, dash, calendar.NewHandler(events), assistantHandler, filesHandler)
 	if err != nil {
 		return err
 	}

@@ -160,7 +160,7 @@ func TestUpcoming(t *testing.T) {
 		{Title: "täglich", Start: now.Add(time.Hour), End: now.Add(2 * time.Hour), Repeat: calendar.Daily},
 		{Title: "morgen", Start: now.AddDate(0, 0, 1), End: now.AddDate(0, 0, 1)},
 	} {
-		if err := a.widget.store.Create(t.Context(), 1, d); err != nil {
+		if _, err := a.widget.store.Create(t.Context(), 1, d); err != nil {
 			t.Fatal(err)
 		}
 	}
