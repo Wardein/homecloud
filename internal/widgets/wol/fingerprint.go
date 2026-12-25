@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -141,7 +142,7 @@ func ssdpSpuren(ctx context.Context) map[string]spur {
 		if beschreibung != "" {
 			if xml, schon := xmlPuffer[beschreibung]; schon {
 				s = mergeSSDP(s, xml)
-			} else if xml := holeGerätebeschreibung(ctx, beschreibung); xml != "" {
+			} else if xml := holeGerätebeschreibung(ctx, beschreibung, ip); xml != "" {
 				xmlPuffer[beschreibung] = xml
 				s = mergeSSDP(s, xml)
 			} else {
@@ -184,34 +185,40 @@ var (
 )
 
 // holeGerätebeschreibung lädt die XML-Datei, die ein SSDP-Gerät nennt – darin
-// stehen Anzeigename und Hersteller klipp und klar.
-func holeGerätebeschreibung(ctx context.Context, ziel string) string {
-	antwort, err := httpGet(ctx, ziel)
+// stehen Anzeigename und Hersteller klipp und klar. Die Adresse kommt von
+// einem beliebigen Gerät im Netz; abgerufen wird sie darum nur als HTTP direkt
+// bei dem Gerät, das geantwortet hat, und einem Weiterleitungsangebot folgt
+// Homecloud nicht. Sonst könnte ein Gerät die Suchenden auf interne Dienste
+// lotsen.
+func holeGerätebeschreibung(ctx context.Context, ziel, geräteIP string) string {
+	zielURL, err := url.Parse(ziel)
+	if err != nil || !strings.EqualFold(zielURL.Scheme, "http") {
+		return ""
+	}
+	rechner := zielURL.Hostname()
+	if rechner == "" || !strings.EqualFold(rechner, geräteIP) {
+		return ""
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, zielURL.String(), nil)
+	if err != nil {
+		return ""
+	}
+	antwort, err := client.Do(req)
 	if err != nil {
 		return ""
 	}
 	defer antwort.Body.Close()
+	if antwort.StatusCode != http.StatusOK {
+		return ""
+	}
 	roh, err := io.ReadAll(io.LimitReader(antwort.Body, 64<<10))
 	if err != nil {
 		return ""
 	}
 	return string(roh)
-}
-
-func httpGet(ctx context.Context, ziel string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ziel, nil)
-	if err != nil {
-		return nil, err
-	}
-	antwort, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if antwort.StatusCode != http.StatusOK {
-		_ = antwort.Body.Close()
-		return nil, http.ErrHandlerTimeout
-	}
-	return antwort, nil
 }
 
 func mergeSSDP(s spur, xml string) spur {
@@ -274,7 +281,7 @@ func mdnsNamen(ctx context.Context, ipen []string) map[string]string {
 			continue
 		}
 		if _, err := socket.WriteTo(frage, gruppe); err == nil {
-			fragen[umgekehrterZeiger(ip)] = ip
+			fragen[zeigerName(ip)] = ip
 		}
 	}
 	puffer := make([]byte, 9000)
@@ -329,6 +336,12 @@ func umgekehrterZeiger(ip string) string {
 	return strings.Join(fe, ".") + "."
 }
 
+// zeigerName ist der vollständige Rückwärtsname ("7.0.168.192.in-addr.arpa.")
+// in Kleinbuchstaben – so, wie mDNS-Antworten ihn in den Köpfen tragen.
+func zeigerName(ip string) string {
+	return strings.ToLower(umgekehrterZeiger(ip) + "in-addr.arpa.")
+}
+
 // leseMdns extrahiert PTR-Namen und ordnet sie über die rückwärts befragte
 // Frage (der Frageabschnitt wird mitgeliefert) der Adresse zu; Schlüssel ist
 // der Zeigername in Kleinbuchstaben.
@@ -338,11 +351,10 @@ func leseMdns(paket []byte) map[string]string {
 	if _, err := p.Start(paket); err != nil {
 		return namen
 	}
-	var frage string
-	if f, err := p.Question(); err == nil {
-		frage = strings.ToLower(f.Name.String())
-	}
-	if frage == "" || !strings.HasSuffix(frage, "in-addr.arpa.") {
+	// mDNS-Antworten lassen den Frageteil meist weg; gelesen wird der Name
+	// aus den Antwortköpfen. Vor AllAnswers muss der Frageabschnitt geräumt
+	// sein, falls er doch mitkommt.
+	if err := p.SkipAllQuestions(); err != nil {
 		return namen
 	}
 	antworten, err := p.AllAnswers()
@@ -353,16 +365,21 @@ func leseMdns(paket []byte) map[string]string {
 		if a.Header.Type != dnsmessage.TypePTR {
 			continue
 		}
-		zeiger, ok := a.Body.(*dnsmessage.PTRResource)
+		zeiger := strings.ToLower(a.Header.Name.String())
+		if !strings.HasSuffix(zeiger, "in-addr.arpa.") {
+			continue
+		}
+		zeigerRessource, ok := a.Body.(*dnsmessage.PTRResource)
 		if !ok {
 			continue
 		}
-		name := strings.TrimSuffix(zeiger.PTR.String(), ".")
+		name := strings.TrimSuffix(zeigerRessource.PTR.String(), ".")
 		if name == "" || strings.HasPrefix(name, "_") {
 			continue
 		}
-		namen[frage] = name
-		return namen
+		if _, schon := namen[zeiger]; !schon {
+			namen[zeiger] = name
+		}
 	}
 	return namen
 }

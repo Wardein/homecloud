@@ -621,6 +621,11 @@ header :is(button, .button, select) {
   min-width: 0;
 }
 
+.link-form .icon-field {
+  flex: 0 0 3.5rem;
+  min-width: 0;
+}
+
 .link-form .url-field {
   flex: 2 1 16rem;
   min-width: 0;

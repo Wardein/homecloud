@@ -50,6 +50,8 @@
     <button>Hinzufügen</button>
   </form>
   <button class="wol-suchen" hx-post="/w/{{.InstanceID}}/wol/scan" hx-target="#w-{{.InstanceID}}">Geräte suchen</button>
+  <p class="hint">Der Scan liest die Nachbartabelle; zur Geräteart klopft er außerdem an
+    die Ports 22, 3389 und 445 und fragt mDNS und SSDP im Netz.</p>
   <button class="quiet" hx-get="/w/{{.InstanceID}}">Fertig</button>
   <script>
     (function () {

@@ -14,6 +14,8 @@ import (
 	"homecloud/internal/auth"
 	"homecloud/internal/dashboard"
 	"homecloud/internal/store"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // newApp liefert das Widget (zum Austauschen der Netzfunktionen) und eine
@@ -364,6 +366,73 @@ func TestSortiereFunde(t *testing.T) {
 		if funde[i].Name != w {
 			t.Fatalf("Position %d: %q, erwartet %q (Liste: %v)", i, funde[i].Name, w, funde)
 		}
+	}
+}
+
+func TestLeseMdns(t *testing.T) {
+	zeiger, err := dnsmessage.NewName("7.0.168.192.in-addr.arpa.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ziel, err := dnsmessage.NewName("Johas-iPhone.local.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nachricht := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true},
+		Answers: []dnsmessage.Resource{{
+			Header: dnsmessage.ResourceHeader{Name: zeiger, Class: dnsmessage.ClassINET, Type: dnsmessage.TypePTR},
+			Body:   &dnsmessage.PTRResource{PTR: ziel},
+		}},
+	}
+	paket, err := nachricht.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	namen := leseMdns(paket)
+	if namen[zeigerName("192.168.0.7")] != "Johas-iPhone.local" {
+		t.Errorf("ausgelesen: %v", namen)
+	}
+	// Und mit vorangestellter Frage (manche Antworten liefern sie mit).
+	frage := dnsmessage.Message{
+		Header:    dnsmessage.Header{Response: true},
+		Questions: []dnsmessage.Question{{Name: zeiger, Type: dnsmessage.TypePTR, Class: dnsmessage.ClassINET}},
+		Answers:   nachricht.Answers,
+	}
+	paket, err = frage.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if namen := leseMdns(paket); namen[zeigerName("192.168.0.7")] != "Johas-iPhone.local" {
+		t.Errorf("mit Frageabschnitt: %v", namen)
+	}
+}
+
+func TestGerätebeschreibungNurBeimAntwortenden(t *testing.T) {
+	erreicht := make(chan string, 4)
+	anbieter := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		erreicht <- r.URL.Path
+		rw.Write([]byte("<root><friendlyName>Player</friendlyName></root>"))
+	}))
+	defer anbieter.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(anbieter.URL, "http://"))
+	ip := "127.0.0.1:" + port
+	if xml := holeGerätebeschreibung(context.Background(), "http://"+ip+"/description.xml", "127.0.0.1"); !strings.Contains(xml, "Player") {
+		t.Errorf("eigenes Gerät: %q", xml)
+	}
+	// Fremde Adresse, HTTPS und Weiterleitungen bleiben versperrt.
+	if xml := holeGerätebeschreibung(context.Background(), "http://"+ip+"/fremd.xml", "192.0.2.9"); xml != "" {
+		t.Errorf("fremde Adresse abgerufen: %q", xml)
+	}
+	if xml := holeGerätebeschreibung(context.Background(), "https://"+ip+"/description.xml", "127.0.0.1"); xml != "" {
+		t.Errorf("HTTPS war erlaubt: %q", xml)
+	}
+	weiterleitung := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		http.Redirect(rw, r, "http://"+ip+"/umgeleitet.xml", http.StatusFound)
+	}))
+	defer weiterleitung.Close()
+	if xml := holeGerätebeschreibung(context.Background(), weiterleitung.URL+"/start.xml", "127.0.0.1"); xml != "" {
+		t.Errorf("Weiterleitung gefolgt: %q", xml)
 	}
 }
 
