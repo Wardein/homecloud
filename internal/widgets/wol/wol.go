@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"homecloud/internal/dashboard"
 	"homecloud/web"
@@ -70,18 +69,20 @@ type gerät struct {
 	Fehler string // Eingabefehler im Bearbeiten-Formular
 }
 
-// Symbol ist das eingestellte Emoji, sonst das der erratenen Geräteart,
-// sonst der erste Buchstabe des Namens.
+// Symbol ist der Sprite-Schlüssel: eingestelltes Icon, sonst der erratenen
+// Geräteart oder dem Herstellerlogo entsprechend.
 func (g gerät) Symbol() string {
-	if g.Icon != "" {
+	if symbolBekannt(g.Icon) {
 		return g.Icon
 	}
-	if typ := typAus(g.Name, g.MAC); typ != "unbekannt" {
-		return symbol(typ)
-	}
-	r, _ := utf8.DecodeRuneInString(g.Name)
-	return strings.ToUpper(string(r))
+	return iconFür(g.MAC, typAus(g.Name, g.MAC))
 }
+
+// GeräteArten und HerstellerArten speisen die Symbolauswahl im Formular.
+// (html/template kann nur Methoden am mitgegebenen Wert aufrufen – deshalb
+// hängen sie am Gerät und nicht an einem eigenen Datentyp.)
+func (gerät) GeräteArten() []Iconart     { return geräteArten }
+func (gerät) HerstellerArten() []Iconart { return herstellerArten }
 
 type ansicht struct {
 	InstanceID int64

@@ -40,21 +40,31 @@ func (f Fund) Anzeige() string {
 	}
 }
 
-// symbole und artNamen hängen an den erratenen Gerätearten.
-var symbole = map[string]string{
-	"desktop":      "🖥️",
-	"laptop":       "💻",
-	"smartphone":   "📱",
-	"tablet":       "📲",
-	"raspberry":    "🍓",
-	"nas":          "🗄️",
-	"tv":           "📺",
-	"router":       "🛰️",
-	"drucker":      "🖨️",
-	"lautsprecher": "🔊",
-	"smart":        "🏠",
-	"vm":           "🧊",
-	"unbekannt":    "❓",
+// Symbol ist der Sprite-Schlüssel des Fundes.
+func (f Fund) Symbol() string {
+	if symbolBekannt(f.Icon) {
+		return f.Icon
+	}
+	return "unbekannt"
+}
+
+// Symbole kommen als Schlüssel aus dem Sprite web/static/wol-icons.svg
+// (zwei Teile: Geräteformen von Tabler Icons, Herstellerlogos von Simple
+// Icons; erzeugt von tools/wol-icons.py).
+var artSymbole = map[string]string{
+	"desktop":      "desktop",
+	"laptop":       "laptop",
+	"smartphone":   "smartphone",
+	"tablet":       "tablet",
+	"raspberry":    "raspberrypi",
+	"nas":          "nas",
+	"tv":           "tv",
+	"router":       "router",
+	"drucker":      "drucker",
+	"lautsprecher": "lautsprecher",
+	"smart":        "homeassistant",
+	"vm":           "vm",
+	"unbekannt":    "unbekannt",
 }
 
 var artNamen = map[string]string{
@@ -72,47 +82,96 @@ var artNamen = map[string]string{
 	"vm":           "VM oder Container",
 }
 
+// Iconart ist eine Auswahl im Bearbeiten-Formular.
+type Iconart struct {
+	Schlüssel string
+	Name      string
+}
+
+var geräteArten = []Iconart{
+	{"desktop", "Desktop"},
+	{"laptop", "Notebook"},
+	{"smartphone", "Smartphone"},
+	{"tablet", "Tablet"},
+	{"raspberrypi", "Raspberry Pi"},
+	{"nas", "NAS / Server"},
+	{"tv", "Fernseher"},
+	{"router", "Router"},
+	{"drucker", "Drucker"},
+	{"lautsprecher", "Lautsprecher"},
+	{"homeassistant", "Smart Home"},
+	{"vm", "VM / Container"},
+	{"unbekannt", "Unbekannt"},
+}
+
+var herstellerArten = []Iconart{
+	{"apple", "Apple"},
+	{"samsung", "Samsung"},
+	{"google", "Google"},
+	{"avm", "AVM (Fritzbox)"},
+	{"linux", "Linux"},
+	{"docker", "Docker"},
+	{"synology", "Synology"},
+	{"qnap", "QNAP"},
+	{"esphome", "ESPHome"},
+}
+
+// symbolBekannt prüft den Schlüssel gegen das Sprite.
+func symbolBekannt(schlüssel string) bool {
+	if schlüssel == "" {
+		return false
+	}
+	for _, gruppe := range [][]Iconart{geräteArten, herstellerArten} {
+		for _, art := range gruppe {
+			if art.Schlüssel == schlüssel {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // hersteller steht hinter einer OUI, also den ersten drei Bytes einer MAC.
 type hersteller struct {
 	name string
 	typ  string // Geräteart, die der Hersteller typisch liefert; leer: unklar
+	icon string // Logo im Sprite, wenn es eines gibt
 }
 
 // oui ist eine Auswahl häufiger Hersteller. Sie ist bewusst klein: ein
 // falscher Label-Stick wäre ärgerlicher als ein unbekanntes Gerät, und der
 // Name aus der Rückwärtssuche entscheidet ohnehin zuerst.
 var oui = map[string]hersteller{
-	"b8:27:eb": {"Raspberry Pi Foundation", "raspberry"},
-	"dc:a6:32": {"Raspberry Pi Trading", "raspberry"},
-	"e4:5f:01": {"Raspberry Pi Trading", "raspberry"},
-	"28:cd:c1": {"Raspberry Pi Trading", "raspberry"},
-	"d8:3a:dd": {"Embest (Pi 1B)", "raspberry"},
-	"00:04:0e": {"AVM", "router"},
-	"d4:55:f7": {"AVM", "router"},
-	"48:5d:35": {"AVM", "router"},
-	"f4:12:ef": {"AVM", "smart"},
-	"00:11:32": {"Synology", "nas"},
-	"00:08:9b": {"QNAP", "nas"},
-	"00:0c:29": {"VMware", "vm"},
-	"00:50:56": {"VMware", "vm"},
-	"00:16:3e": {"Xen", "vm"},
-	"00:12:47": {"Samsung", ""},
-	"00:1a:8a": {"Samsung", ""},
-	"00:21:4c": {"Samsung", ""},
-	"3c:5f:01": {"Samsung", ""},
-	"dc:71:44": {"Samsung", ""},
-	"24:0a:64": {"Espressif", "smart"},
-	"3c:71:bf": {"Espressif", "smart"},
-	"84:cc:a2": {"Espressif", "smart"},
-	"a0:20:a6": {"Espressif", "smart"},
-	"00:1b:21": {"Intel", ""},
-	"3c:a0:67": {"Intel", ""},
-	"80:86:96": {"Intel", ""},
+	"b8:27:eb": {"Raspberry Pi Foundation", "raspberry", "raspberrypi"},
+	"dc:a6:32": {"Raspberry Pi Trading", "raspberry", "raspberrypi"},
+	"e4:5f:01": {"Raspberry Pi Trading", "raspberry", "raspberrypi"},
+	"28:cd:c1": {"Raspberry Pi Trading", "raspberry", "raspberrypi"},
+	"d8:3a:dd": {"Embest (Pi 1B)", "raspberry", "raspberrypi"},
+	"00:04:0e": {"AVM", "router", "avm"},
+	"d4:55:f7": {"AVM", "router", "avm"},
+	"48:5d:35": {"AVM", "router", "avm"},
+	"f4:12:ef": {"AVM", "smart", "avm"},
+	"00:11:32": {"Synology", "nas", "synology"},
+	"00:08:9b": {"QNAP", "nas", "qnap"},
+	"00:0c:29": {"VMware", "vm", ""},
+	"00:50:56": {"VMware", "vm", ""},
+	"00:16:3e": {"Xen", "vm", ""},
+	"00:12:47": {"Samsung", "", "samsung"},
+	"00:1a:8a": {"Samsung", "", "samsung"},
+	"00:21:4c": {"Samsung", "", "samsung"},
+	"3c:5f:01": {"Samsung", "", "samsung"},
+	"dc:71:44": {"Samsung", "", "samsung"},
+	"24:0a:64": {"Espressif", "smart", "esphome"},
+	"3c:71:bf": {"Espressif", "smart", "esphome"},
+	"84:cc:a2": {"Espressif", "smart", "esphome"},
+	"a0:20:a6": {"Espressif", "smart", "esphome"},
+	"00:1b:21": {"Intel", "", ""},
+	"3c:a0:67": {"Intel", "", ""},
+	"80:86:96": {"Intel", "", ""},
 }
 
-// typAus rät die Geräteart. Der Realm-Name sagt meist mehr als die OUI,
-// deshalb zuerst die Namensmuster, dann die Herstellersuche.
-func typAus(name, mac string) string {
+// typNachName erkennt die Geräteart an Namensmustern, leer ohne jeden Hinweis.
+func typNachName(name string) string {
 	n := strings.ToLower(name)
 	felder := strings.FieldsFunc(n, func(r rune) bool {
 		return r == '-' || r == '_' || r == '.' || r == ' '
@@ -136,7 +195,7 @@ func typAus(name, mac string) string {
 	switch {
 	case has("rasp", "pihole"), feld("pi"), strings.HasPrefix(n, "pi-"), strings.HasSuffix(n, "pi"):
 		return "raspberry"
-	case has("iphone", "ipod", "pixel", "galaxy", "smartphone", "oneplus", "redmi", "vivo", "motorola", "phone"):
+	case has("iphone", "ipod", "pixel", "galaxy", "smartphone", "oneplus", "redmi", "vivo", "motorola", "phone", "s21", "s22", "s23", "s24"):
 		return "smartphone"
 	case has("ipad", "tablet"):
 		return "tablet"
@@ -156,11 +215,27 @@ func typAus(name, mac string) string {
 		return "drucker"
 	case has("speaker", "sonos", "homepod", "echo-", "nest-"):
 		return "lautsprecher"
-	case has("homeassistant", "hassio", "homekit", "homebridge", "zigbee", "mqtt", "esphome", "tasmota"):
+	case has("homeassistant", "hassio", "homekit", "homebridge", "zigbee", "mqtt", "esphome", "tasmota", "shelly"):
 		return "smart"
 	case has("docker", "k3s", "k8s", "vm-", "-vm", "lxc", "proxmox"):
 		return "vm"
 	}
+	return ""
+}
+
+// typAus rät die Geräteart aus Name und MAC – die schwächste Stufe, für
+// gespeicherte Geräte ohne frische Netzspuren.
+func typAus(name, mac string) string {
+	if t := typNachName(name); t != "" {
+		return t
+	}
+	if t := typAusOui(mac); t != "" {
+		return t
+	}
+	return "unbekannt"
+}
+
+func typAusOui(mac string) string {
 	if h, ok := oui[strings.ToLower(mac)[:8]]; ok {
 		switch {
 		case h.typ != "":
@@ -168,6 +243,48 @@ func typAus(name, mac string) string {
 		case strings.EqualFold(h.name, "apple"):
 			return "smartphone" // Apple im Heimnetz ist meist ein Telefon
 		}
+	}
+	return ""
+}
+
+// typBestimmen ist die volle Fingerprint-Stufe des Scans: Name, dann die
+// Spuren aus mDNS, SSDP und offenen Ports, zuletzt die MAC-Adressgruppe.
+// Wie nmap -O lässt sich das ohne Root nicht sagen – Rohe Sockets und
+// TCP-Handshake-Merkmale brächten mehr, doch die Dienste unten treffen die
+// Heimnetz-Fälle verlässlich genug.
+func typBestimmen(name, mac string, spur spur) string {
+	if t := typNachName(name); t != "" {
+		return t
+	}
+	if t := typNachName(spur.text()); t != "" {
+		return t
+	}
+	switch typ := strings.ToLower(spur.Gerätetyp); {
+	case strings.Contains(typ, ":tv:") || strings.Contains(typ, "casting"):
+		return "tv"
+	case strings.Contains(typ, "mediarenderer"):
+		if strings.Contains(strings.ToLower(spur.Freund), "tv") {
+			return "tv"
+		}
+		return "lautsprecher"
+	case strings.Contains(typ, "mediaserver"), strings.Contains(typ, "nas"):
+		return "nas"
+	case strings.Contains(typ, "internetgateway"), strings.Contains(typ, "wanconnection"):
+		return "router"
+	case strings.Contains(typ, "light"), strings.Contains(typ, "dimmer"), strings.Contains(typ, "switch"), strings.Contains(typ, "sensor"):
+		return "smart"
+	}
+	switch {
+	case spur.RDP: // ferne Schreibtische melden sich so
+		return "desktop"
+	case spur.SMB:
+		if h, ok := oui[strings.ToLower(mac)[:8]]; ok && h.typ == "nas" {
+			return "nas"
+		}
+		return "desktop"
+	}
+	if t := typAusOui(mac); t != "" {
+		return t
 	}
 	return "unbekannt"
 }
@@ -180,12 +297,23 @@ func herstellerVon(mac string) string {
 	return ""
 }
 
-// symbol liefert das Emoji zur Geräteart.
+// symbol liefert den Sprite-Schlüssel zur Geräteart.
 func symbol(typ string) string {
-	if s, ok := symbole[typ]; ok {
+	if s, ok := artSymbole[typ]; ok {
 		return s
 	}
-	return symbole["unbekannt"]
+	return "unbekannt"
+}
+
+// iconFür wählt das Symbol: Geräteart, sonst Herstellerlogo, sonst Fragezeichen.
+func iconFür(mac, typ string) string {
+	if typ != "unbekannt" {
+		return symbol(typ)
+	}
+	if h, ok := oui[strings.ToLower(mac)[:8]]; ok && h.icon != "" {
+		return h.icon
+	}
+	return "unbekannt"
 }
 
 // arpEintrag ist eine Zeile aus der Nachbartabelle.
@@ -274,20 +402,63 @@ func scant(ctx context.Context) ([]Fund, error) {
 	for _, mac := range reihen {
 		ipen = append(ipen, kandidaten[mac]...)
 	}
-	namen := rückwärts(ctx, ipen)
+	var namen map[string]string
+	var spuren map[string]spur
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		namen = netzNamen(ctx, ipen)
+	}()
+	go func() {
+		defer wg.Done()
+		spuren = spurenSammeln(ctx, ipen)
+	}()
+	wg.Wait()
 	var funde []Fund
 	for _, mac := range reihen {
 		ip := bevorzuge(kandidaten[mac], namen)
+		s := spuren[ip]
 		f := Fund{IP: ip, MAC: mac, Name: namen[ip]}
+		if f.Name == "" {
+			f.Name = s.Freund
+		}
 		if f.Name == "" {
 			f.Name = ip
 		}
 		f.Vendor = herstellerVon(mac)
-		f.Typ = typAus(f.Name, mac)
-		f.Icon = symbol(f.Typ)
+		if f.Vendor == "" {
+			f.Vendor = s.Hersteller
+		}
+		f.Typ = typBestimmen(namen[ip], mac, s)
+		f.Icon = iconFür(mac, f.Typ)
 		funde = append(funde, f)
 	}
 	return funde, nil
+}
+
+// netzNamen sammelt Gerätenamen aus zwei Richtungen: gewöhnliches DNS
+// (beim Standardgateway sitzen meist die Realmen der Router-DHCP-Nutzer) und
+// mDNS, wo Telefone und Player mitmachen. DNS-Namen haben Vorrang.
+func netzNamen(ctx context.Context, ipen []string) map[string]string {
+	var dnsNamen, mdnsNamen1 map[string]string
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		dnsNamen = rückwärts(ctx, ipen)
+	}()
+	go func() {
+		defer wg.Done()
+		mdnsNamen1 = mdnsNamen(ctx, ipen)
+	}()
+	wg.Wait()
+	for ip, name := range mdnsNamen1 {
+		if dnsNamen[ip] == "" {
+			dnsNamen[ip] = name
+		}
+	}
+	return dnsNamen
 }
 
 // aufstellen fasst die Nachbartabelle pro MAC-Adresse zusammen: mehrfach
@@ -327,10 +498,11 @@ func bevorzuge(ipen []string, namen map[string]string) string {
 	return ipen[0]
 }
 
-// rückwärts fragt für jede Adresse den Namen ab: erst beim Standardgateway
-// (dort kennt die Fritzbox & Co. die Realmen der eigenen DHCP-Nutzer), dann
-// beim gewöhnlichen Auflösungsweg. Alle Anfragen laufen nebeneinander; was
-// nach der Frist fehlt, bleibt ohne Namen.
+// rückwärts fragt für jede Adresse den Namen ab: beim Standardgateway (dort
+// kennt die Fritzbox & Co. die Realmen der eigenen DHCP-Nutzer) und auf dem
+// gewöhnlichen Auflösungsweg – beides gleichzeitig, damit ein hängender
+// Router den anderen nicht aufhält. Alles läuft nebeneinander; was nach der
+// Frist fehlt, bleibt ohne Namen.
 func rückwärts(ctx context.Context, ipen []string) map[string]string {
 	namen := make(map[string]string, len(ipen))
 	if len(ipen) == 0 {
@@ -345,17 +517,33 @@ func rückwärts(ctx context.Context, ipen []string) map[string]string {
 		wg.Add(1)
 		go func(ip string) {
 			defer wg.Done()
-			for _, r := range resolver {
-				zeiger, err := r.LookupAddr(ctx, ip)
-				if err != nil || len(zeiger) == 0 {
-					continue
+			teil := make(chan antwort, len(resolver))
+			var alle sync.WaitGroup
+			for i, r := range resolver {
+				alle.Add(1)
+				go func(i int, r *net.Resolver) {
+					defer alle.Done()
+					zeiger, err := r.LookupAddr(ctx, ip)
+					if err != nil || len(zeiger) == 0 {
+						return
+					}
+					name := strings.TrimSuffix(zeiger[0], ".")
+					if name == "" || strings.Contains(name, ".in-addr.") || strings.Contains(name, ".ip6.") {
+						return
+					}
+					teil <- antwort{priorität: i, name: name}
+				}(i, r)
+			}
+			go func() { alle.Wait(); close(teil) }()
+			var bestes *antwort
+			for a := range teil {
+				if bestes == nil || a.priorität < bestes.priorität {
+					kopie := a
+					bestes = &kopie
 				}
-				name := strings.TrimSuffix(zeiger[0], ".")
-				if name == "" || strings.Contains(name, ".in-addr.") || strings.Contains(name, ".ip6.") {
-					continue
-				}
-				antworten <- Fund{IP: ip, Name: name}
-				return
+			}
+			if bestes != nil {
+				antworten <- Fund{IP: ip, Name: bestes.name}
 			}
 		}(ip)
 	}
@@ -364,6 +552,11 @@ func rückwärts(ctx context.Context, ipen []string) map[string]string {
 		namen[a.IP] = a.Name
 	}
 	return namen
+}
+
+type antwort struct {
+	priorität int // 0: Standardgateway, 1: gewöhnlicher Auflösungsweg
+	name      string
 }
 
 func auflöser() []*net.Resolver {

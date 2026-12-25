@@ -66,8 +66,8 @@ func TestScanUndHinzufügen(t *testing.T) {
 	widget, do := newApp(t)
 	widget.scannen = func(context.Context) ([]Fund, error) {
 		return []Fund{
-			{IP: "192.168.0.33", MAC: "dc:71:44:aa:bb:cc", Name: "Pixel-7", Vendor: "Samsung", Typ: "smartphone", Icon: "📱"},
-			{IP: "192.168.0.21", MAC: "dc:a6:32:11:22:33", Name: "kellerpi", Typ: "raspberry", Icon: "🍓"},
+			{IP: "192.168.0.33", MAC: "dc:71:44:aa:bb:cc", Name: "Pixel-7", Vendor: "Samsung", Typ: "smartphone", Icon: "smartphone"},
+			{IP: "192.168.0.21", MAC: "dc:a6:32:11:22:33", Name: "kellerpi", Typ: "raspberry", Icon: "raspberrypi"},
 		}, nil
 	}
 	if _, body := do("GET", "/w/1", nil); !strings.Contains(body, "Noch keine Geräte") {
@@ -81,12 +81,12 @@ func TestScanUndHinzufügen(t *testing.T) {
 	contains(t, body, "Pixel-7", "kellerpi", "dc:71:44:aa:bb:cc", "Samsung · Smartphone", "Raspberry Pi", "Hinzufügen")
 
 	// Das Formular eines Scan-Treffers legt das Gerät an.
-	fromScan := url.Values{"name": {"Pixel-7"}, "icon": {"📱"}, "mac": {"DC:71:44:AA:BB:CC"}, "ip": {"192.168.0.33"}, "port": {"9"}}
+	fromScan := url.Values{"name": {"Pixel-7"}, "icon": {"smartphone"}, "mac": {"DC:71:44:AA:BB:CC"}, "ip": {"192.168.0.33"}, "port": {"9"}}
 	if code, _ := do("POST", "/w/1/wol", fromScan); code != 200 {
 		t.Fatalf("Hinzufügen: %d", code)
 	}
 	_, body = do("GET", "/w/1", nil)
-	contains(t, body, "Pixel-7", "📱", "/w/1/wol/1/wake")
+	contains(t, body, "Pixel-7", "#wol-smartphone", "/w/1/wol/1/wake")
 	if strings.Contains(body, "kellerpi") {
 		t.Error("nur Angehörtes soll auf der Kachel stehen")
 	}
@@ -300,6 +300,45 @@ func TestGeräteart(t *testing.T) {
 	}
 	if got := herstellerVon("00:08:9b:11:22:33"); got != "QNAP" {
 		t.Errorf("Hersteller QNAP: %q", got)
+	}
+}
+
+func TestSpurenTypbestimmung(t *testing.T) {
+	fälle := []struct {
+		name string
+		mac  string
+		spur spur
+		typ  string
+	}{
+		{"", "dc:a6:32:11:22:33", spur{Gerätetyp: "urn:schemas-upnp-org:device:MediaRenderer:1", Freund: "Wohnzimmer-TV"}, "tv"},
+		{"", "dc:a6:32:11:22:33", spur{}, "raspberry"},
+		{"", "9c:6b:00:11:22:33", spur{RDP: true}, "desktop"},
+		{"", "00:11:32:11:22:33", spur{SMB: true}, "nas"},
+		{"", "9c:6b:00:11:22:33", spur{}, "unbekannt"},
+		{"", "42:8e:84:4a:db:d1", spur{Freund: "Samsung Galaxy Watch"}, "smartphone"},
+	}
+	for _, f := range fälle {
+		if typ := typBestimmen(f.name, f.mac, f.spur); typ != f.typ {
+			t.Errorf("%q %v: Typ %q, erwartet %q", f.name, f.spur, typ, f.typ)
+		}
+	}
+}
+
+func TestIconAuswahl(t *testing.T) {
+	fälle := map[string]string{
+		"dc:a6:32:11:22:33|raspberry":  "raspberrypi",
+		"9c:6b:00:11:22:33|smartphone": "smartphone",
+		"48:5d:35:11:22:33|unbekannt":  "avm",
+		"9c:6b:00:11:22:33|unbekannt":  "unbekannt",
+	}
+	for schlüssel, erwartet := range fälle {
+		teile := strings.SplitN(schlüssel, "|", 2)
+		if got := iconFür(teile[0], teile[1]); got != erwartet {
+			t.Errorf("%s: %s, erwartet %s", schlüssel, got, erwartet)
+		}
+	}
+	if !symbolBekannt("raspberrypi") || symbolBekannt("erdbeere") || symbolBekannt("") {
+		t.Error("Symbolprüfung fehlt")
 	}
 }
 
