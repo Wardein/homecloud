@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -233,7 +232,7 @@ func (w *Widget) scan(rw http.ResponseWriter, r *http.Request, inst dashboard.In
 	for i := range funde {
 		funde[i].Dabei = macs[funde[i].MAC]
 	}
-	sort.Slice(funde, func(i, j int) bool { return funde[i].Name < funde[j].Name })
+	sortiereFunde(funde)
 	v.Gefunden = funde
 	return dashboard.WriteTemplate(rw, http.StatusOK, w.templates, "scan", v)
 }

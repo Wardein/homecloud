@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -454,7 +455,25 @@ func scant(ctx context.Context) ([]Fund, error) {
 		f.Icon = iconFür(mac, f.Typ)
 		funde = append(funde, f)
 	}
+	sortiereFunde(funde)
 	return funde, nil
+}
+
+// sortiereFunde stellt die aussagekräftigen Treffer nach vorn: erst die mit
+// echtem Namen, dann die mit bekannter Geräteart; Gleichrangige bleiben in
+// ihrer bisherigen Reihenfolge.
+func sortiereFunde(funde []Fund) {
+	rang := func(f Fund) int {
+		n := 0
+		if f.Name == f.IP {
+			n += 2 // kein Name gefunden
+		}
+		if f.Typ == "" || f.Typ == "unbekannt" {
+			n++ // Geräteart geraten
+		}
+		return n
+	}
+	sort.SliceStable(funde, func(i, j int) bool { return rang(funde[i]) < rang(funde[j]) })
 }
 
 // netzNamen sammelt Gerätenamen aus zwei Richtungen: gewöhnliches DNS

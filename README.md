@@ -175,7 +175,7 @@ es `/media/Filme`, die Bibliotheken müssen also nicht geändert werden.
 ## Wake on LAN
 
 Das Widget hält die Geräte bereit, die per MAGIC-Paket aufwachen sollen. Unter
-“Geräte bearbeiten” liegt ein Knopf “Geräte im Netz suchen”: Er listet alles, was
+“Geräte bearbeiten” liegt ein Knopf “Geräte suchen”: Er listet alles, was
 zuletzt im Netz unterwegs war (die Nachbartabelle des Rechners), samt Namen und
 Symbol. Der Gerätetyp wird bestmöglich geraten: aus Namen (Router-DNS und
 mDNS), aus SSDP-Gerätebeschreibungen, aus offenen Ports (22/3389/445) und

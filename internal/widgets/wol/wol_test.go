@@ -347,6 +347,22 @@ func TestIconAuswahl(t *testing.T) {
 	}
 }
 
+func TestSortiereFunde(t *testing.T) {
+	funde := []Fund{
+		{IP: "10.0.0.4", MAC: "aa", Name: "10.0.0.4", Typ: "unbekannt"},
+		{IP: "10.0.0.1", MAC: "bb", Name: "fritz.box", Typ: "router"},
+		{IP: "10.0.0.3", MAC: "cc", Name: "10.0.0.3", Typ: "desktop"},
+		{IP: "10.0.0.2", MAC: "dd", Name: "kellerpi", Typ: "unbekannt"},
+	}
+	sortiereFunde(funde)
+	want := []string{"fritz.box", "kellerpi", "10.0.0.3", "10.0.0.4"}
+	for i, w := range want {
+		if funde[i].Name != w {
+			t.Fatalf("Position %d: %q, erwartet %q (Liste: %v)", i, funde[i].Name, w, funde)
+		}
+	}
+}
+
 func TestMagischesPaketUndZiele(t *testing.T) {
 	mac, err := net.ParseMAC("aa:bb:cc:dd:ee:ff")
 	if err != nil {

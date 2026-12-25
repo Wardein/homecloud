@@ -49,10 +49,7 @@
     {{template "fields" .Neu}}
     <button>Hinzufügen</button>
   </form>
-  <p class="hint">Das MAGIC-Paket geht an 255.255.255.255 und – falls eine IP
-    gespeichert ist – an deren Adressgruppe. Der Rechner selbst muss Wake-on-LAN
-    im BIOS und im Treiber eingeschaltet haben.</p>
-  <button hx-post="/w/{{.InstanceID}}/wol/scan" hx-target="#w-{{.InstanceID}}">Geräte im Netz suchen</button>
+  <button class="wol-suchen" hx-post="/w/{{.InstanceID}}/wol/scan" hx-target="#w-{{.InstanceID}}">Geräte suchen</button>
   <button class="quiet" hx-get="/w/{{.InstanceID}}">Fertig</button>
   <script>
     (function () {
