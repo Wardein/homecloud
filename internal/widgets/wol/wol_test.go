@@ -193,6 +193,61 @@ func TestFremdeGeräte(t *testing.T) {
 	}
 }
 
+func TestAuftellenUndBevorzugen(t *testing.T) {
+	einträge := []arpEintrag{
+		{IP: "192.168.0.1", MAC: "48:5d:35:5a:1c:d0", Gerät: "enp37s0f0"},
+		{IP: "192.168.0.1", MAC: "48:5d:35:5a:1c:d0", Gerät: "vrrp.51"},   // Virtualisierungsdupe
+		{IP: "172.17.0.5", MAC: "06:be:dd:b2:f1:c7", Gerät: "veth123456"}, // Container
+		{IP: "192.168.192.7", MAC: "b6:1e:76:34:cf:07", Gerät: "ztabcdef"},
+		{IP: "192.168.0.117", MAC: "dc:a6:32:71:86:3d", Gerät: "enp37s0f0"},
+		{IP: "10.0.0.5", MAC: "dc:a6:32:71:86:3d", Gerät: "docker0"},
+		{IP: "192.168.0.9", MAC: "dc:a6:32:71:86:3d", Gerät: "wg0"}, // der Pi hängt auch am VPN
+	}
+	kandidaten, reihen := aufstellen(einträge, map[string]bool{"dc:00:00:00:00:00": true})
+	if len(reihen) != 2 || reihen[0] != "48:5d:35:5a:1c:d0" || reihen[1] != "dc:a6:32:71:86:3d" {
+		t.Fatalf("Reihen: %v", reihen)
+	}
+	if len(kandidaten["48:5d:35:5a:1c:d0"]) != 1 {
+		t.Errorf("duplizierte Adresse blieb doppelt: %v", kandidaten["48:5d:35:5a:1c:d0"])
+	}
+	if got := kandidaten["dc:a6:32:71:86:3d"]; len(got) != 2 || got[0] != "192.168.0.117" || got[1] != "192.168.0.9" {
+		t.Errorf("zwei Adressen erwartet: %v", got)
+	}
+	namen := map[string]string{"192.168.0.9": "kellerpi"}
+	if ip := bevorzuge(kandidaten["dc:a6:32:71:86:3d"], namen); ip != "192.168.0.9" {
+		t.Errorf("benannte Adresse ist vorn: %s", ip)
+	}
+	if ip := bevorzuge(kandidaten["48:5d:35:5a:1c:d0"], namen); ip != "192.168.0.1" {
+		t.Errorf("erste Adresse ohne Namen: %s", ip)
+	}
+}
+
+func TestStandardroute(t *testing.T) {
+	eingabe := `Iface	Destination	Gateway	Flags	Ref	Use	Metric	Mask
+lo	00000000	0200A8C0	0003	0	0	0	00000000
+ztabc	00000000	0a140001	0003	0	0	50	00000000
+enp37s0f0	00000000	0100A8C0	0003	0	0	100	00000000
+`
+	if gw := leseStandardroute(strings.NewReader(eingabe)); gw.String() != "192.168.0.1" {
+		t.Errorf("Gateway: %s", gw)
+	}
+	if gw := leseStandardroute(strings.NewReader("Iface	Destination	Gateway\n")); gw != nil {
+		t.Errorf("ohne Standardroute: %s", gw)
+	}
+}
+
+func TestVirtuelleGeräte(t *testing.T) {
+	for name, want := range map[string]bool{
+		"docker0": true, "br-a61bd763648c": true, "veth12345": true, "virbr0": true,
+		"vnet1": true, "vrrp.51": true, "ztrf2vegnr": true, "lxcbr0": true, "flannel.1": true,
+		"wlan0": false, "enp37s0f0": false, "wg0": false, "br0": false, "eth0": false,
+	} {
+		if got := virtuellesGerät(name); got != want {
+			t.Errorf("%s: %v, erwartet %v", name, got, want)
+		}
+	}
+}
+
 func TestParseARP(t *testing.T) {
 	eingabe := `IP address       HW type     Flags       HW address            Mask     Device
 192.168.0.1      0x1         0x2         dc:71:44:11:22:33     *         eth0

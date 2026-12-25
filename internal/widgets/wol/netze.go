@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,12 +31,12 @@ type Fund struct {
 func (f Fund) Anzeige() string {
 	art := artNamen[f.Typ]
 	switch {
-	case f.Vendor != "" && f.Typ == "unbekannt":
-		return f.Vendor
-	case f.Vendor != "":
-		return f.Vendor + " · " + art
-	default:
+	case f.Vendor == "":
 		return art
+	case f.Typ == "unbekannt", strings.Contains(strings.ToLower(f.Vendor), strings.ToLower(art)):
+		return f.Vendor // "Raspberry Pi Trading" allein sagt mehr als mit Doppelung
+	default:
+		return f.Vendor + " · " + art
 	}
 }
 
@@ -88,6 +89,7 @@ var oui = map[string]hersteller{
 	"d8:3a:dd": {"Embest (Pi 1B)", "raspberry"},
 	"00:04:0e": {"AVM", "router"},
 	"d4:55:f7": {"AVM", "router"},
+	"48:5d:35": {"AVM", "router"},
 	"f4:12:ef": {"AVM", "smart"},
 	"00:11:32": {"Synology", "nas"},
 	"00:08:9b": {"QNAP", "nas"},
@@ -244,44 +246,91 @@ func eigeneMACs() map[string]bool {
 	return eigene
 }
 
-// scant sucht in der Nachbartabelle von jetzt: ein Eintrag pro MAC-Adresse,
-// Name und Geräteart geraten. Nach drei Sekunden kommen die bisherigen
-// Treffer – hängende DNS-Fragen dürfen die Seite nicht aufhalten.
+// virtuell sind Netzwerkgeräte, hinter denen keine weckbaren Rechner stecken:
+// Containerbrücken, Tunnels und dergleichen. Der Filter läuft nur für die
+// Scanliste; ob ein gespeichertes Gerät antwortet, prüft laeuft in der
+// ganzen Tabelle (MACvlan-Geräte hängen zum Beispiel auf einer Brücke).
+var virtuell = []string{"docker", "br-", "veth", "virbr", "vnet", "vrrp", "lxc", "flannel", "cni", "kube", "tap", "zt", "dummy"}
+
+func virtuellesGerät(name string) bool {
+	for _, v := range virtuell {
+		if strings.HasPrefix(name, v) {
+			return true
+		}
+	}
+	return false
+}
+
+// scant sucht in der Nachbartabelle von jetzt: eines pro MAC-Adresse, Name
+// und Geräteart geraten. Nach drei Sekunden kommen die bisherigen Treffer –
+// hängende DNS-Fragen dürfen die Seite nicht aufhalten.
 func scant(ctx context.Context) ([]Fund, error) {
 	einträge, err := arpTabelle()
 	if err != nil {
 		return nil, err
 	}
-	eigene := eigeneMACs()
+	kandidaten, reihen := aufstellen(einträge, eigeneMACs())
 	var ipen []string
-	gesehen := map[string]bool{}
-	for _, e := range einträge {
-		if eigene[e.MAC] || gesehen[e.MAC] {
-			continue
-		}
-		gesehen[e.MAC] = true
-		ipen = append(ipen, e.IP)
+	for _, mac := range reihen {
+		ipen = append(ipen, kandidaten[mac]...)
 	}
 	namen := rückwärts(ctx, ipen)
 	var funde []Fund
-	for _, e := range einträge {
-		if eigene[e.MAC] {
-			continue
-		}
-		f := Fund{IP: e.IP, MAC: e.MAC, Name: namen[e.IP]}
+	for _, mac := range reihen {
+		ip := bevorzuge(kandidaten[mac], namen)
+		f := Fund{IP: ip, MAC: mac, Name: namen[ip]}
 		if f.Name == "" {
-			f.Name = e.IP
+			f.Name = ip
 		}
-		f.Vendor = herstellerVon(e.MAC)
-		f.Typ = typAus(f.Name, e.MAC)
+		f.Vendor = herstellerVon(mac)
+		f.Typ = typAus(f.Name, mac)
 		f.Icon = symbol(f.Typ)
 		funde = append(funde, f)
 	}
 	return funde, nil
 }
 
-// rückwärts fragt für jede Adresse den Namen ab. Alle Anfragen laufen
-// nebeneinander; was nach der Frist fehlt, bleibt ohne Namen.
+// aufstellen fasst die Nachbartabelle pro MAC-Adresse zusammen: mehrfach
+// gemeldete Geräte (etwa über zwei Schnittstellen) werden eins, virtuelle
+// Leitungen fallen weg. reihen hält die Reihenfolge der ersten Begegnung.
+func aufstellen(einträge []arpEintrag, eigene map[string]bool) (map[string][]string, []string) {
+	kandidaten := map[string][]string{}
+	var reihen []string
+	for _, e := range einträge {
+		if eigene[e.MAC] || virtuellesGerät(e.Gerät) {
+			continue
+		}
+		if _, schon := kandidaten[e.MAC]; !schon {
+			reihen = append(reihen, e.MAC)
+		}
+		kandidaten[e.MAC] = anhängen(kandidaten[e.MAC], e.IP)
+	}
+	return kandidaten, reihen
+}
+
+func anhängen(liste []string, wert string) []string {
+	for _, v := range liste {
+		if v == wert {
+			return liste
+		}
+	}
+	return append(liste, wert)
+}
+
+// bevorzuge nimmt die Adresse, zu der ein Name gefunden wurde – sonst die erste.
+func bevorzuge(ipen []string, namen map[string]string) string {
+	for _, ip := range ipen {
+		if namen[ip] != "" {
+			return ip
+		}
+	}
+	return ipen[0]
+}
+
+// rückwärts fragt für jede Adresse den Namen ab: erst beim Standardgateway
+// (dort kennt die Fritzbox & Co. die Realmen der eigenen DHCP-Nutzer), dann
+// beim gewöhnlichen Auflösungsweg. Alle Anfragen laufen nebeneinander; was
+// nach der Frist fehlt, bleibt ohne Namen.
 func rückwärts(ctx context.Context, ipen []string) map[string]string {
 	namen := make(map[string]string, len(ipen))
 	if len(ipen) == 0 {
@@ -289,21 +338,25 @@ func rückwärts(ctx context.Context, ipen []string) map[string]string {
 	}
 	ctx, abbrechen := context.WithTimeout(ctx, 3*time.Second)
 	defer abbrechen()
+	resolver := auflöser()
 	antworten := make(chan Fund, len(ipen))
 	var wg sync.WaitGroup
 	for _, ip := range ipen {
 		wg.Add(1)
 		go func(ip string) {
 			defer wg.Done()
-			zeiger, err := net.DefaultResolver.LookupAddr(ctx, ip)
-			if err != nil || len(zeiger) == 0 {
+			for _, r := range resolver {
+				zeiger, err := r.LookupAddr(ctx, ip)
+				if err != nil || len(zeiger) == 0 {
+					continue
+				}
+				name := strings.TrimSuffix(zeiger[0], ".")
+				if name == "" || strings.Contains(name, ".in-addr.") || strings.Contains(name, ".ip6.") {
+					continue
+				}
+				antworten <- Fund{IP: ip, Name: name}
 				return
 			}
-			name := strings.TrimSuffix(zeiger[0], ".")
-			if name == "" || strings.Contains(name, ".in-addr.") || strings.Contains(name, ".ip6.") {
-				return
-			}
-			antworten <- Fund{IP: ip, Name: name}
 		}(ip)
 	}
 	go func() { wg.Wait(); close(antworten) }()
@@ -311,6 +364,46 @@ func rückwärts(ctx context.Context, ipen []string) map[string]string {
 		namen[a.IP] = a.Name
 	}
 	return namen
+}
+
+func auflöser() []*net.Resolver {
+	liste := []*net.Resolver{net.DefaultResolver}
+	if gw := standardGateway(); gw != nil {
+		dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var verbinder net.Dialer
+			verbinder.Timeout = 2 * time.Second
+			return verbinder.DialContext(ctx, "udp", net.JoinHostPort(gw.String(), "53"))
+		}
+		liste = append([]*net.Resolver{{PreferGo: true, Dial: dial}}, liste...)
+	}
+	return liste
+}
+
+// standardGateway liest die IPv4-Standardroute aus /proc/net/route. Leer,
+// wenn es sie nicht gibt – dann bleibt nur der gewöhnliche Auflösungsweg.
+func standardGateway() net.IP {
+	f, err := os.Open("/proc/net/route")
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	return leseStandardroute(f)
+}
+
+func leseStandardroute(quelle io.Reader) net.IP {
+	zeilen := bufio.NewScanner(quelle)
+	for zeilen.Scan() {
+		feld := strings.Fields(zeilen.Text())
+		if len(feld) < 3 || feld[1] != "00000000" || feld[0] == "lo" || virtuellesGerät(feld[0]) {
+			continue // die echte Tür zum Netz, nicht die in den Tunnel
+		}
+		zahl, err := strconv.ParseUint(feld[2], 16, 32)
+		if err != nil {
+			continue
+		}
+		return net.IPv4(byte(zahl), byte(zahl>>8), byte(zahl>>16), byte(zahl>>24))
+	}
+	return nil
 }
 
 // laeuft prüft grob, ob ein Gerät gerade im Netz sichtbar ist: die MAC steht
