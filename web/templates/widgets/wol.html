@@ -1,0 +1,171 @@
+{{define "wol-sprite"}}
+<script>
+(function () {
+  if (document.getElementById("wol-icons")) return;
+  fetch('{{asset "wol-icons.svg"}}')
+    .then(function (r) { return r.text(); })
+    .then(function (t) { document.body.insertAdjacentHTML("afterbegin", t); });
+})();
+</script>
+{{end}}
+{{define "wol-icon"}}<svg class="wol-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#wol-{{.}}"></use></svg>{{end}}
+
+{{define "view"}}
+{{template "wol-sprite" .}}
+{{with .Hinweis}}<p class="notice">{{.}}</p>{{end}}
+<div class="tiles">
+  {{$id := .InstanceID}}
+  {{range .Geräte}}
+  <div class="tile">
+    <span class="icon" aria-hidden="true">{{template "wol-icon" .Symbol}}</span>
+    <span>{{.Name}}</span>
+    <button hx-post="/w/{{$id}}/wol/{{.ID}}/wake" hx-target="#w-{{$id}}">Wecken</button>
+    <span class="status" hx-get="/w/{{$id}}/wol/{{.ID}}/status"
+      hx-trigger="load, every 60s [document.visibilityState == 'visible']"></span>
+  </div>
+  {{else}}
+  <p>Noch keine Geräte. Unter „Geräte bearbeiten“ findet ein Scan das, was zuletzt
+    im Netz unterwegs war.</p>
+  {{end}}
+</div>
+<button class="quiet" hx-get="/w/{{.InstanceID}}/wol/edit" hx-target="#w-{{.InstanceID}}">Geräte bearbeiten</button>
+{{end}}
+
+{{define "status"}}<span class="dot {{if .}}up{{else}}down{{end}}" role="img"
+  {{if .}}aria-label="im Netz sichtbar" title="im Netz sichtbar"{{else}}aria-label="nicht im Netz sichtbar" title="nicht im Netz sichtbar (oder gerade weggeschaltet)"{{end}}></span>{{end}}
+
+{{define "edit"}}
+<div hx-target="#w-{{.InstanceID}}">
+  {{$id := .InstanceID}}
+  {{range .Geräte}}
+  <form class="link-form" hx-put="/w/{{$id}}/wol/{{.ID}}">
+    {{template "fields" .}}
+    <button>Speichern</button>
+    <button type="button" hx-delete="/w/{{$id}}/wol/{{.ID}}" hx-params="none"
+      hx-confirm="Gerät „{{.Name}}“ löschen?">Löschen</button>
+  </form>
+  {{end}}
+  <form class="link-form" hx-post="/w/{{.InstanceID}}/wol">
+    {{template "fields" .Neu}}
+    <button>Hinzufügen</button>
+  </form>
+  <button class="wol-suchen" hx-post="/w/{{.InstanceID}}/wol/scan" hx-target="#w-{{.InstanceID}}">Geräte suchen</button>
+  <p class="hint">Der Scan liest die Nachbartabelle; zur Geräteart klopft er außerdem an
+    die Ports 22, 3389 und 445 und fragt mDNS und SSDP im Netz.</p>
+  <button class="quiet" hx-get="/w/{{.InstanceID}}">Fertig</button>
+  <script>
+    (function () {
+      if (window.wolIconPopInit) return;
+      window.wolIconPopInit = true;
+      var offen = null;
+      var ankerZähler = 0;
+      function positioniere() {
+        if (!offen) return;
+        if (window.CSS && CSS.supports && CSS.supports("anchor-name", "--probe")) return;
+        var rand = offen.knopf.getBoundingClientRect();
+        offen.pop.style.left = Math.max(8, Math.min(rand.left, window.innerWidth - 270)) + "px";
+        offen.pop.style.top = (rand.bottom + 6) + "px";
+      }
+      document.addEventListener("click", function (e) {
+        var knopf = e.target.closest && e.target.closest(".wol-icon-button");
+        if (!knopf) return;
+        var pop = knopf.nextElementSibling;
+        if (!pop) return;
+        offen = { knopf: knopf, pop: pop };
+        // Paarweiser Ankername, sonst gewinnen andere Knöpfe die Suche.
+        ankerZähler += 1;
+        var anker = "--wol-anker-" + ankerZähler;
+        knopf.style.setProperty("anchor-name", anker);
+        pop.style.setProperty("position-anchor", anker);
+        if (typeof pop.showPopover === "function") {
+          pop.showPopover();
+        } else {
+          pop.classList.toggle("wol-offen");
+        }
+        positioniere();
+      });
+      document.addEventListener("toggle", function (e) {
+        if (offen && e.target === offen.pop && e.newState === "closed") offen = null;
+      }, true);
+      document.addEventListener("change", function (e) {
+        var radio = e.target;
+        if (!radio.matches || !radio.matches("input[name=symbolwahl]")) return;
+        var rahmen = radio.closest(".wol-icon-select");
+        rahmen.querySelector("input[name=icon]").value = radio.value;
+        var zeiger = rahmen.querySelector(".wol-icon-button use");
+        if (zeiger) zeiger.setAttribute("href", "#wol-" + (radio.value || "unbekannt"));
+        var pop = radio.closest(".wol-popover");
+        if (pop.classList.contains("wol-offen")) pop.classList.remove("wol-offen");
+        else if (typeof pop.hidePopover === "function") pop.hidePopover();
+        offen = null;
+      });
+      /* Ohne Anchor-Positionierung (ältere Browser) folgt das Pop-over beim
+         Scrollen nach; sonst erledigt das die CSS-Ankerung. */
+      window.addEventListener("scroll", positioniere, true);
+      window.addEventListener("resize", positioniere);
+    })();
+  </script>
+</div>
+{{end}}
+
+{{define "fields"}}
+  {{with .Fehler}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <span class="wol-icon-select">
+    <input type="hidden" name="icon" value="{{.Icon}}">
+    <button type="button" class="wol-icon-button" aria-label="Symbol wählen" title="Symbol wählen">
+      {{template "wol-icon" .Symbol}}
+    </button>
+    <span class="wol-popover" popover="auto" role="group" aria-label="Symbol wählen">
+      {{$aktuell := .Symbol}}
+      <label class="wol-icons" title="Automatisch nach Geräteart">
+        <input type="radio" name="symbolwahl" value="" {{if eq $aktuell "unbekannt"}}checked{{end}}>
+        {{template "wol-icon" "unbekannt"}}
+      </label>
+      {{range .GeräteArten}}
+      <label class="wol-icons" title="{{.Name}}">
+        <input type="radio" name="symbolwahl" value="{{.Schlüssel}}" {{if eq $aktuell .Schlüssel}}checked{{end}}>
+        {{template "wol-icon" .Schlüssel}}
+      </label>
+      {{end}}
+      {{range .HerstellerArten}}
+      <label class="wol-icons" title="{{.Name}}">
+        <input type="radio" name="symbolwahl" value="{{.Schlüssel}}" {{if eq $aktuell .Schlüssel}}checked{{end}}>
+        {{template "wol-icon" .Schlüssel}}
+      </label>
+      {{end}}
+    </span>
+  </span>
+  <input name="name" value="{{.Name}}" placeholder="Name (leer: IP-Adresse)" aria-label="Name" maxlength="60">
+  <input class="mac-field" name="mac" value="{{.MAC}}" placeholder="aa:bb:cc:dd:ee:ff" aria-label="MAC-Adresse" required>
+  <input class="ip-field" name="ip" value="{{.IP}}" placeholder="192.168.0.10 (optional)" aria-label="IP-Adresse (optional)"
+    title="Letzte bekannte IPv4; der Broadcast geht an deren Adressgruppe.">
+{{end}}
+
+{{define "scan"}}
+<div hx-target="#w-{{.InstanceID}}">
+  {{$id := .InstanceID}}
+  {{with .Fehler}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{range .Gefunden}}
+  <form class="link-form wol-found" hx-post="/w/{{$id}}/wol">
+    <span class="icon" aria-hidden="true">{{template "wol-icon" .Symbol}}</span>
+    <span class="wol-name">{{.Name}}</span>
+    <span class="wol-meta">{{.MAC}}{{with .Anzeige}} · {{.}}{{end}}</span>
+    {{if .Dabei}}
+    <span class="wol-dabei" title="steht schon in deiner Liste">✓ dabei</span>
+    {{else}}
+    <input type="hidden" name="name" value="{{.NameFeld}}">
+    <input type="hidden" name="icon" value="{{.Icon}}">
+    <input type="hidden" name="mac" value="{{.MAC}}">
+    <input type="hidden" name="ip" value="{{.IP}}">
+    <input type="hidden" name="aus_scan" value="1">
+    <button>Hinzufügen</button>
+    {{end}}
+  </form>
+  {{else}}
+  {{if not .Fehler}}<p>Keine Geräte gefunden. Ein Rechner taucht erst hier auf,
+    wenn er im Netz Traffic hatte – schlafende Geräte sind unsichtbar, ihre
+    MAC-Adresse kann man aber manuell eintragen.</p>{{end}}
+  {{end}}
+  <button class="quiet" hx-get="/w/{{$id}}/wol/edit">Zurück</button>
+</div>
+{{end}}

@@ -1,7 +1,8 @@
 # Homecloud
 
-Dashboard für den Raspberry Pi: Notizen, Kalender, Wetter, Links und Dateien auf
-einer Seite. Ein einziges Go-Programm mit serverseitig erzeugtem HTML.
+Dashboard für den Raspberry Pi: Notizen, Kalender, Wetter, Links, Dateien und
+Wake on LAN auf einer Seite. Ein einziges Go-Programm mit serverseitig
+erzeugtem HTML.
 
 Ziele, Architektur und Meilensteine: [Projektplan](Homecloud-Projektplan.md).
 
@@ -170,6 +171,33 @@ diese Zeile (`ro`: Jellyfin darf nur lesen):
 
 Aus `/mnt/usb-share/Filme` wird `/mnt/usb-share/Jellyfin/Filme`. Im Container bleibt
 es `/media/Filme`, die Bibliotheken müssen also nicht geändert werden.
+
+## Wake on LAN
+
+Das Widget hält die Geräte bereit, die per MAGIC-Paket aufwachen sollen. Unter
+“Geräte bearbeiten” liegt ein Knopf “Geräte suchen”: Er listet alles, was
+zuletzt im Netz unterwegs war (die Nachbartabelle des Rechners), samt Namen und
+Symbol. Der Gerätetyp wird bestmöglich geraten: aus Namen (Router-DNS und
+mDNS), aus SSDP-Gerätebeschreibungen, aus offenen Ports (22/3389/445) und
+schließlich aus der Herstellergruppe der MAC-Adresse. Die Symbole stammen
+von Tabler Icons (MIT) und Simple Icons (CC0), darunter Herstellerlogos wie
+das Raspberry-Pi-Logo; im Bearbeiten-Formular lässt sich jedes Symbol frei
+setzen. Ein Klick auf “Hinzufügen” nimmt das Gerät in die eigene Liste auf.
+
+- **Wecken** schickt das MAGIC-Paket auf Port 9 an `255.255.255.255` und, falls
+  eine IP gespeichert ist, zusätzlich an deren Adressgruppe (`x.y.z.255`, bei
+  /24 angenommen).
+- Ohne Namen dient die IP-Adresse als Name.
+- Der **Punkt** an der Kachel zeigt, ob das Gerät gerade im Netz sichtbar ist.
+- Schlafende Geräte sind unsichtbar und tauchen im Scan nicht auf – ihre
+  MAC-Adresse trägt man manuell ein. Sie steht meist im Router.
+- Geräte mit zufälligen MAC-Adressen (moderne Handy-Einstellung) sind ohne
+  Antworten im Netz nicht wiederzuerkennen – einmal selbst benennen. Das
+  Symbol-Sprite wird von `tools/wol-icons.py` erzeugt
+  (`web/static/wol-icons.svg`, Lizenzhinweise daneben).
+- Der Rechner selbst muss Wake-on-LAN einschalten (BIOS/UEFI und
+  Netzwerktreiber, unter Linux `ethtool`). MAGIC-Pakete gehen nicht über
+  Router hinweg; Homecloud und Zielgerät sollten im selben Netz hängen.
 
 ## Auf dem Pi
 

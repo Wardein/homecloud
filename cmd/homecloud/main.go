@@ -34,6 +34,7 @@ import (
 	"homecloud/internal/widgets/notes"
 	"homecloud/internal/widgets/system"
 	"homecloud/internal/widgets/weather"
+	wolwidget "homecloud/internal/widgets/wol"
 )
 
 func main() {
@@ -116,6 +117,11 @@ func run(configPath string, args []string) error {
 		return err
 	}
 	dash.Register(weatherWidget)
+	wol, err := wolwidget.New(db, dash)
+	if err != nil {
+		return err
+	}
+	dash.Register(wol)
 	events := calendar.NewStore(db)
 	calendarWidget, err := calendarwidget.New(db, dash, authService, events)
 	if err != nil {

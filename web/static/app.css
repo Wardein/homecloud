@@ -1580,3 +1580,158 @@ button:disabled {
 .assistant-access .access {
   margin: 0.75rem 0;
 }
+
+/* Wake on LAN */
+
+.notice {
+  margin: 0 0 0.75rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.5rem;
+  background: rgb(159 224 196 / 16%);
+  color: var(--ok);
+}
+
+.tile button {
+  font-size: 0.8rem;
+}
+
+.wol-found .icon {
+  font-size: 1.25rem;
+}
+
+.wol-found .wol-name {
+  font-weight: 500;
+}
+
+.wol-found .wol-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.wol-found .wol-dabei {
+  color: var(--ok);
+}
+
+.link-form .mac-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.link-form .ip-field {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.wol-icon {
+  display: block;
+  fill: currentColor;
+  vertical-align: middle;
+}
+
+.icon .wol-icon,
+.wol-found .icon .wol-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.wol-icon-select {
+  position: relative;
+  display: inline-flex;
+}
+
+button.wol-icon-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.55rem;
+}
+
+.wol-popover {
+  display: none;
+  inset: auto;
+  margin: 0;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  width: min(16rem, calc(100vw - 2rem));
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgb(18 32 58);
+  color: var(--text);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+}
+
+/* Wo Anchor-Positionierung sitzt, klebt das Pop-over am Knopf – auch beim
+   Scrollen; nahe dem unteren Rand klapppt es nach oben um. Die zugehörigen
+   Namen (anchor-name/position-anchor) vergibt das Skript paarweise, damit
+   nicht alle Pop-overs am letzten Knopf hängen. */
+@supports (anchor-name: --probe) {
+  .wol-popover {
+    position-area: bottom span-left;
+    position-try: flip-block;
+    margin-top: 0.35rem;
+  }
+}
+
+.wol-popover:popover-open,
+.wol-popover.wol-offen {
+  display: flex;
+}
+
+.wol-popover::backdrop {
+  background: transparent;
+}
+
+.wol-popover label.wol-icons {
+  display: inline-flex;
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  background: var(--raised);
+  cursor: pointer;
+}
+
+.wol-popover label.wol-icons:hover {
+  background: var(--raised-hover);
+}
+
+.wol-popover input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wol-popover label:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.wol-popover label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Der Suchknopf dreht einen kleinen Kreis, solange der Scan läuft. */
+.wol-suchen.htmx-request {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.wol-suchen.htmx-request::after {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 0.5em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: wol-dreh 0.8s linear infinite;
+}
+
+@keyframes wol-dreh {
+  to {
+    transform: rotate(1turn);
+  }
+}
