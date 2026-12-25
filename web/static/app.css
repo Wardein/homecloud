@@ -197,14 +197,11 @@ header :is(button, .button, select) {
 /* Schmale Bildschirme: alles untereinander, so hoch wie nötig */
 @media (max-width: 48rem) {
   .grid {
-    display: flex;
-    flex-direction: column;
+    display: block;
   }
 
-  /* Neu eingeblendete Widgets stehen im HTML am Ende. */
   .widget {
-    flex: none;
-    order: calc(var(--y) * 12 + var(--x));
+    margin-bottom: 1rem;
   }
 }
 
@@ -607,39 +604,35 @@ header :is(button, .button, select) {
   grid-column: 1 / -1;
 }
 
-.grid:has(.widget) .empty {
-  display: none;
-}
-
-/* Widget-Menü: Leiste rechts, am Handy über die ganze Breite */
+/* Seite „Widgets“: Raster zum Anordnen, daneben die Schalter */
 .widget-panel {
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: min(25rem, 100vw);
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  overflow: auto;
+  margin: 1rem;
   padding: 1.25rem;
-  border: 0;
-  border-left: 1px solid var(--line);
-  background: rgb(18 32 58 / 97%);
-  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  background: var(--card);
 }
 
-.panel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+@media (min-width: 48rem) {
+  .editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .editor .grid-stack {
+    grid-area: 1 / 1;
+  }
+
+  .widget-panel {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+    margin-left: 0.5rem;
+    overflow: auto;
+  }
 }
 
-.panel-bar h2 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 300;
-}
-
-.panel-bar button,
 .widget-menu li > button {
   min-width: 2.75rem;
   min-height: 2.75rem;
@@ -722,7 +715,7 @@ header :is(button, .button, select) {
   translate: 1.2rem;
 }
 
-/* Bearbeiten-Modus; der halbe Abstand liegt hier an jedem Widget selbst */
+/* Raster zum Anordnen; der halbe Abstand liegt hier an jedem Widget selbst */
 .grid-stack {
   margin: 0.5rem;
 }
@@ -1641,8 +1634,7 @@ button:disabled {
 
 /* Auf dem Handy führt der Weg über den Kalender. */
 @media (max-width: 30rem) {
-  .assistant-link,
-  .edit-link {
+  .assistant-link {
     display: none;
   }
 }

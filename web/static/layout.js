@@ -1,4 +1,4 @@
-// Bearbeiten-Modus: verschieben und Größe ändern mit gridstack. Jede Änderung
+// Seite „Widgets“: verschieben und Größe ändern mit gridstack. Jede Änderung
 // wird sofort gespeichert.
 (() => {
   const element = document.querySelector('.grid-stack');
@@ -78,7 +78,10 @@
       if (!node.el.isConnected) grid.removeWidget(node.el, false);
     }
     for (const item of element.querySelectorAll('.grid-stack-item')) {
-      if (!item.gridstackNode && !item.matches('.grid-stack-placeholder')) grid.makeWidget(item);
+      if (item.gridstackNode || item.matches('.grid-stack-placeholder')) continue;
+      grid.makeWidget(item);
+      // Schmal steht das Menü über dem Raster und soll stehen bleiben.
+      if (matchMedia('(min-width: 48rem)').matches) item.scrollIntoView({block: 'nearest', behavior: 'smooth'});
     }
   });
 })();

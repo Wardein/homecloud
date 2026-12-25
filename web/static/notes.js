@@ -178,19 +178,6 @@
     });
   });
 
-  // Vor dem Ausblenden eines Widgets den Text darin sichern.
-  document.addEventListener('htmx:confirm', (event) => {
-    const box = event.detail.elt;
-    if (!box.matches('[data-widget]') || box.checked) return;
-    const form = document.querySelector(`#widget-${box.dataset.widget} .note-form`);
-    if (!form) return;
-    event.preventDefault();
-    flush(form).then((ok) => {
-      if (ok) event.detail.issueRequest(false);
-      else box.checked = true;
-    });
-  });
-
   const openForms = () => [...document.querySelectorAll('.note-form')];
 
   document.addEventListener('visibilitychange', () => {

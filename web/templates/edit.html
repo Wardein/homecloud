@@ -9,14 +9,17 @@
 </head>
 <body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
   <header>
-    <strong>Seite bearbeiten</strong>
+    <strong>Widgets</strong>
     <span id="save-status" role="status"></span>
-    {{- template "widget-menu-button"}}
     <a id="done" class="button" href="/">Fertig</a>
   </header>
-  <main class="grid-stack" data-csrf="{{.CSRF}}">
-    {{range .Widgets}}{{template "widget-edit-frame" .}}{{end}}
+  <main class="editor">
+    <aside class="widget-panel" aria-label="Widgets ein- und ausblenden">
+      <div id="widget-menu" class="widget-menu" hx-get="/widgets" hx-trigger="load">Lädt …</div>
+    </aside>
+    <div class="grid-stack" data-csrf="{{.CSRF}}">
+      {{range .Widgets}}{{template "widget-frame" .}}{{end}}
+    </div>
   </main>
-  {{template "widget-panel"}}
 </body>
 </html>

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 
 	"homecloud/internal/auth"
@@ -61,7 +60,6 @@ type menuItem struct {
 // mit oder sagt, welches von der Seite verschwindet.
 type menuPage struct {
 	Entries []menuEntry
-	Editing bool // geöffnet im Bearbeiten-Modus
 	Added   *widgetFrame
 	Removed int64
 }
@@ -106,9 +104,6 @@ func (s *server) writeMenu(w http.ResponseWriter, r *http.Request, page menuPage
 	if page.Entries, err = s.menuEntries(r.Context(), auth.CurrentUser(r.Context()).ID); err != nil {
 		serverError(w, "Widget-Menü laden", err)
 		return
-	}
-	if u, err := url.Parse(r.Header.Get("HX-Current-URL")); err == nil {
-		page.Editing = u.Path == "/edit"
 	}
 	s.render(w, http.StatusOK, "widget-menu", page)
 }

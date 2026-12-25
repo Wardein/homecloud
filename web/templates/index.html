@@ -10,8 +10,7 @@
   <header>
     <strong>Homecloud</strong>
     <a class="button assistant-link" href="/assistant">KI</a>
-    {{- template "widget-menu-button"}}
-    <a class="button edit-link" href="/edit">Bearbeiten</a>
+    <a class="button" href="/edit">Widgets</a>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <span>{{.UserName}}</span>
@@ -19,9 +18,14 @@
     </form>
   </header>
   <main class="grid">
-    {{range .Widgets}}{{template "widget-frame" .}}{{end}}
+    {{range .Widgets}}
+    <section class="widget" style="--x: {{.Column}}; --y: {{.Row}}; --w: {{.W}}; --h: {{.H}}">
+      <h2>{{.Title}}</h2>
+      <div id="w-{{.ID}}" hx-get="/w/{{.ID}}" hx-trigger="load">Lädt …</div>
+    </section>
+    {{else}}
     <p class="empty">Noch keine Widgets. Über „Widgets“ kannst du welche einblenden.</p>
+    {{end}}
   </main>
-  {{template "widget-panel"}}
 </body>
 </html>
