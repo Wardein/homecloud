@@ -54,38 +54,71 @@
     im BIOS und im Treiber eingeschaltet haben.</p>
   <button hx-post="/w/{{.InstanceID}}/wol/scan" hx-target="#w-{{.InstanceID}}">Geräte im Netz suchen</button>
   <button class="quiet" hx-get="/w/{{.InstanceID}}">Fertig</button>
+  <script>
+    (function () {
+      if (window.wolIconPopInit) return;
+      window.wolIconPopInit = true;
+      document.addEventListener("click", function (e) {
+        var knopf = e.target.closest && e.target.closest(".wol-icon-button");
+        if (!knopf) return;
+        var pop = knopf.nextElementSibling;
+        if (!pop) return;
+        if (typeof pop.showPopover === "function") {
+          var rand = knopf.getBoundingClientRect();
+          pop.style.left = Math.max(8, Math.min(rand.left, window.innerWidth - 270)) + "px";
+          pop.style.top = (rand.bottom + 6) + "px";
+          pop.showPopover();
+        } else {
+          pop.classList.toggle("wol-offen");
+        }
+      });
+      document.addEventListener("change", function (e) {
+        var radio = e.target;
+        if (!radio.matches || !radio.matches("input[name=symbolwahl]")) return;
+        var rahmen = radio.closest(".wol-icon-select");
+        rahmen.querySelector("input[name=icon]").value = radio.value;
+        var zeiger = rahmen.querySelector(".wol-icon-button use");
+        if (zeiger) zeiger.setAttribute("href", "#wol-" + (radio.value || "unbekannt"));
+        var pop = radio.closest(".wol-popover");
+        if (pop.classList.contains("wol-offen")) pop.classList.remove("wol-offen");
+        else if (typeof pop.hidePopover === "function") pop.hidePopover();
+      });
+    })();
+  </script>
 </div>
 {{end}}
 
 {{define "fields"}}
   {{with .Fehler}}<p class="error" role="alert">{{.}}</p>{{end}}
-  <input name="name" value="{{.Name}}" placeholder="Name" aria-label="Name" required>
-  <input class="mac-field" name="mac" value="{{.MAC}}" placeholder="aa:bb:cc:dd:ee:ff" aria-label="MAC-Adresse" required>
-  <input class="ip-field" name="ip" value="{{.IP}}" placeholder="192.168.0.10 (optional)" aria-label="IP-Adresse (optional)"
-    title="Letzte bekannte IPv4; der Broadcast geht an deren Adressgruppe.">
-  <input class="port-field" type="number" name="port" value="{{.Port}}" min="1" max="65535" aria-label="Port" title="Port des MAGIC-Pakets, meist 9">
-  <fieldset class="wol-picker">
-    <legend>Symbol</legend>
-    {{$aktuell := .Icon}}
-    <div class="wol-icons">
-      <label title="Automatisch nach Geräteart">
-        <input type="radio" name="icon" value="" {{if or (not $aktuell) (eq $aktuell "unbekannt")}}checked{{end}}>
+  <span class="wol-icon-select">
+    <input type="hidden" name="icon" value="{{.Icon}}">
+    <button type="button" class="wol-icon-button" aria-label="Symbol wählen" title="Symbol wählen">
+      {{template "wol-icon" .Symbol}}
+    </button>
+    <span class="wol-popover" popover="auto" role="group" aria-label="Symbol wählen">
+      {{$aktuell := .Symbol}}
+      <label class="wol-icons" title="Automatisch nach Geräteart">
+        <input type="radio" name="symbolwahl" value="" {{if eq $aktuell "unbekannt"}}checked{{end}}>
         {{template "wol-icon" "unbekannt"}}
       </label>
       {{range .GeräteArten}}
-      <label title="{{.Name}}">
-        <input type="radio" name="icon" value="{{.Schlüssel}}" {{if eq $aktuell .Schlüssel}}checked{{end}}>
+      <label class="wol-icons" title="{{.Name}}">
+        <input type="radio" name="symbolwahl" value="{{.Schlüssel}}" {{if eq $aktuell .Schlüssel}}checked{{end}}>
         {{template "wol-icon" .Schlüssel}}
       </label>
       {{end}}
       {{range .HerstellerArten}}
-      <label title="{{.Name}}">
-        <input type="radio" name="icon" value="{{.Schlüssel}}" {{if eq $aktuell .Schlüssel}}checked{{end}}>
+      <label class="wol-icons" title="{{.Name}}">
+        <input type="radio" name="symbolwahl" value="{{.Schlüssel}}" {{if eq $aktuell .Schlüssel}}checked{{end}}>
         {{template "wol-icon" .Schlüssel}}
       </label>
       {{end}}
-    </div>
-  </fieldset>
+    </span>
+  </span>
+  <input name="name" value="{{.Name}}" placeholder="Name (leer: IP-Adresse)" aria-label="Name" maxlength="60">
+  <input class="mac-field" name="mac" value="{{.MAC}}" placeholder="aa:bb:cc:dd:ee:ff" aria-label="MAC-Adresse" required>
+  <input class="ip-field" name="ip" value="{{.IP}}" placeholder="192.168.0.10 (optional)" aria-label="IP-Adresse (optional)"
+    title="Letzte bekannte IPv4; der Broadcast geht an deren Adressgruppe.">
 {{end}}
 
 {{define "scan"}}
@@ -100,11 +133,10 @@
     {{if .Dabei}}
     <span class="wol-dabei" title="steht schon in deiner Liste">✓ dabei</span>
     {{else}}
-    <input type="hidden" name="name" value="{{.Name}}">
+    <input type="hidden" name="name" value="{{.NameFeld}}">
     <input type="hidden" name="icon" value="{{.Icon}}">
     <input type="hidden" name="mac" value="{{.MAC}}">
     <input type="hidden" name="ip" value="{{.IP}}">
-    <input type="hidden" name="port" value="9">
     <input type="hidden" name="aus_scan" value="1">
     <button>Hinzufügen</button>
     {{end}}

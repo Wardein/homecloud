@@ -48,6 +48,15 @@ func (f Fund) Symbol() string {
 	return "unbekannt"
 }
 
+// NameFeld ist der Name für das Anlege-Formular: ohne echten Fundnamen leer,
+// dann übernimmt der Server die IP als Namen.
+func (f Fund) NameFeld() string {
+	if f.Name == f.IP {
+		return ""
+	}
+	return f.Name
+}
+
 // Symbole kommen als Schlüssel aus dem Sprite web/static/wol-icons.svg
 // (zwei Teile: Geräteformen von Tabler Icons, Herstellerlogos von Simple
 // Icons; erzeugt von tools/wol-icons.py).
@@ -235,8 +244,19 @@ func typAus(name, mac string) string {
 	return "unbekannt"
 }
 
+// ouiZu liefert den Hersteller zur MAC-Adressgruppe; leer, wenn die Adresse
+// zu kurz oder unbekannt ist.
+func ouiZu(mac string) (hersteller, bool) {
+	m := strings.ToLower(mac)
+	if len(m) < 8 {
+		return hersteller{}, false
+	}
+	h, ok := oui[m[:8]]
+	return h, ok
+}
+
 func typAusOui(mac string) string {
-	if h, ok := oui[strings.ToLower(mac)[:8]]; ok {
+	if h, ok := ouiZu(mac); ok {
 		switch {
 		case h.typ != "":
 			return h.typ
@@ -278,7 +298,7 @@ func typBestimmen(name, mac string, spur spur) string {
 	case spur.RDP: // ferne Schreibtische melden sich so
 		return "desktop"
 	case spur.SMB:
-		if h, ok := oui[strings.ToLower(mac)[:8]]; ok && h.typ == "nas" {
+		if h, ok := ouiZu(mac); ok && h.typ == "nas" {
 			return "nas"
 		}
 		return "desktop"
@@ -291,7 +311,7 @@ func typBestimmen(name, mac string, spur spur) string {
 
 // herstellerVon liefert den Herstellernamen zur OUI, leer wenn unbekannt.
 func herstellerVon(mac string) string {
-	if h, ok := oui[strings.ToLower(mac)[:8]]; ok {
+	if h, ok := ouiZu(mac); ok {
 		return h.name
 	}
 	return ""
@@ -310,7 +330,7 @@ func iconFür(mac, typ string) string {
 	if typ != "unbekannt" {
 		return symbol(typ)
 	}
-	if h, ok := oui[strings.ToLower(mac)[:8]]; ok && h.icon != "" {
+	if h, ok := ouiZu(mac); ok && h.icon != "" {
 		return h.icon
 	}
 	return "unbekannt"
@@ -631,6 +651,9 @@ func allesNull(mac net.HardwareAddr) bool {
 	return true
 }
 
+// magicPort ist der übliche UDP-Port für MAGIC-Pakete (Port 9, „Wake on LAN").
+const magicPort = 9
+
 // magischesPaket baut das MAGIC-Paket: sechs Bytes 0xff, dann die MAC
 // sechzehnmal.
 func magischesPaket(mac net.HardwareAddr) []byte {
@@ -647,14 +670,14 @@ func magischesPaket(mac net.HardwareAddr) []byte {
 // sendeZiele nennt die Broadcast-Adressen für ein Gerät. 255.255.255.255
 // erreicht jedes Netz des Rechners; die Adressgruppe der letzten bekannten
 // IPv4 (bei /24 angenommen) ist zielsicherer, wenn der Rechner in mehreren
-// Netzen hängt.
-func sendeZiele(ip string, port int) []string {
-	ziele := []string{fmt.Sprintf("255.255.255.255:%d", port)}
+// Netzen hängt. Der Port ist die Neun, wie es die Sitte will.
+func sendeZiele(ip string) []string {
+	ziele := []string{fmt.Sprintf("255.255.255.255:%d", magicPort)}
 	if v4 := net.ParseIP(ip); v4 != nil {
 		if v4 = v4.To4(); v4 != nil {
 			gruppe := v4.Mask(net.CIDRMask(24, 32)).To4()
 			gruppe[3] = 255
-			if z := fmt.Sprintf("%s:%d", gruppe, port); z != ziele[0] {
+			if z := fmt.Sprintf("%s:%d", gruppe, magicPort); z != ziele[0] {
 				ziele = append(ziele, z)
 			}
 		}
@@ -666,7 +689,7 @@ func sendeZiele(ip string, port int) []string {
 // davon erreicht wurden. Ging keins durch, kommt der gesammelte Fehler.
 // Linux erlaubt Broadcast-Versand ohne SO_BROADCAST; Homecloud setzt den Pi
 // (oder ein anderes Linux) als Rechner voraus.
-func wecken(mac net.HardwareAddr, ip string, port int) ([]string, error) {
+func wecken(mac net.HardwareAddr, ip string) ([]string, error) {
 	socket, err := net.ListenPacket("udp", ":0")
 	if err != nil {
 		return nil, err
@@ -675,7 +698,7 @@ func wecken(mac net.HardwareAddr, ip string, port int) ([]string, error) {
 	paket := magischesPaket(mac)
 	var gesendet []string
 	var fehler error
-	for _, ziel := range sendeZiele(ip, port) {
+	for _, ziel := range sendeZiele(ip) {
 		addr, err := net.ResolveUDPAddr("udp", ziel)
 		if err == nil {
 			_, err = socket.WriteTo(paket, addr)

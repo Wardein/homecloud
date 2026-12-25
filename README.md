@@ -184,9 +184,10 @@ von Tabler Icons (MIT) und Simple Icons (CC0), darunter Herstellerlogos wie
 das Raspberry-Pi-Logo; im Bearbeiten-Formular lässt sich jedes Symbol frei
 setzen. Ein Klick auf “Hinzufügen” nimmt das Gerät in die eigene Liste auf.
 
-- **Wecken** schickt das MAGIC-Paket an `255.255.255.255` und, falls eine IP
-  gespeichert ist, zusätzlich an deren Adressgruppe (`x.y.z.255`, bei /24
-  angenommen). Der Port ist einstellbar, meist 9.
+- **Wecken** schickt das MAGIC-Paket auf Port 9 an `255.255.255.255` und, falls
+  eine IP gespeichert ist, zusätzlich an deren Adressgruppe (`x.y.z.255`, bei
+  /24 angenommen).
+- Ohne Namen dient die IP-Adresse als Name.
 - Der **Punkt** an der Kachel zeigt, ob das Gerät gerade im Netz sichtbar ist.
 - Schlafende Geräte sind unsichtbar und tauchen im Scan nicht auf – ihre
   MAC-Adresse trägt man manuell ein. Sie steht meist im Router.

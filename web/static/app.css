@@ -621,11 +621,6 @@ header :is(button, .button, select) {
   min-width: 0;
 }
 
-.link-form .icon-field {
-  flex: 0 0 3.5rem;
-  min-width: 0;
-}
-
 .link-form .url-field {
   flex: 2 1 16rem;
   min-width: 0;
@@ -1622,11 +1617,6 @@ button:disabled {
   min-width: 0;
 }
 
-.link-form .port-field {
-  flex: 0 0 5rem;
-  min-width: 0;
-}
-
 .wol-icon {
   display: block;
   fill: currentColor;
@@ -1639,26 +1629,37 @@ button:disabled {
   height: 20px;
 }
 
-.wol-picker {
-  flex: 1 1 100%;
-  border: 0;
-  margin: 0.2rem 0 0;
-  padding: 0;
+.wol-icon-select {
+  position: relative;
+  display: inline-flex;
 }
 
-.wol-picker legend {
-  padding: 0;
-  font-size: 0.8em;
-  opacity: 0.75;
+button.wol-icon-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.55rem;
 }
 
-.wol-icons {
-  display: flex;
+.wol-popover {
+  display: none;
+  inset: auto;
+  margin: 0;
   flex-wrap: wrap;
   gap: 0.25rem;
+  width: min(16rem, calc(100vw - 2rem));
+  padding: 0.4rem;
 }
 
-.wol-icons label {
+.wol-popover:popover-open,
+.wol-popover.wol-offen {
+  display: flex;
+}
+
+.wol-popover::backdrop {
+  background: transparent;
+}
+
+.wol-popover label.wol-icons {
   display: inline-flex;
   padding: 0.25rem;
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
@@ -1666,17 +1667,17 @@ button:disabled {
   cursor: pointer;
 }
 
-.wol-icons input {
+.wol-popover input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
 
-.wol-icons label:has(input:checked) {
+.wol-popover label:has(input:checked) {
   border-color: currentColor;
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
-.wol-icons label:has(input:focus-visible) {
+.wol-popover label:has(input:focus-visible) {
   outline: 2px solid Highlight;
 }

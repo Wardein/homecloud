@@ -28,7 +28,7 @@ type Widget struct {
 	templates *template.Template
 	// Die drei Funktionen sind der Anteil am Netz. Tests setzen sie um.
 	scannen func(context.Context) ([]Fund, error)
-	wecken  func(net.HardwareAddr, string, int) ([]string, error)
+	wecken  func(net.HardwareAddr, string) ([]string, error)
 	laeuft  func(string) bool
 }
 
@@ -65,7 +65,6 @@ type gerät struct {
 	Icon   string
 	MAC    string
 	IP     string
-	Port   int
 	Fehler string // Eingabefehler im Bearbeiten-Formular
 }
 
@@ -109,7 +108,7 @@ func (w *Widget) ansicht(ctx context.Context, inst dashboard.Instance) ansicht {
 	if err != nil {
 		slog.Error("Geräteliste laden", "err", err)
 	}
-	return ansicht{InstanceID: inst.ID, Geräte: liste, Neu: gerät{Port: 9}}
+	return ansicht{InstanceID: inst.ID, Geräte: liste, Neu: gerät{}}
 }
 
 func (w *Widget) edit(rw http.ResponseWriter, r *http.Request, inst dashboard.Instance) error {
@@ -163,8 +162,8 @@ func (w *Widget) update(rw http.ResponseWriter, r *http.Request, inst dashboard.
 		return w.writeEdit(rw, r, inst, in)
 	}
 	_, err = w.db.ExecContext(r.Context(),
-		"UPDATE wol_devices SET name = ?, icon = ?, mac = ?, ip = ?, port = ? WHERE id = ?",
-		in.Name, in.Icon, in.MAC, in.IP, in.Port, in.ID)
+		"UPDATE wol_devices SET name = ?, icon = ?, mac = ?, ip = ? WHERE id = ?",
+		in.Name, in.Icon, in.MAC, in.IP, in.ID)
 	if err != nil {
 		return err
 	}
@@ -203,7 +202,7 @@ func (w *Widget) wake(rw http.ResponseWriter, r *http.Request, inst dashboard.In
 	case err != nil || len(hw) != 6:
 		v.Hinweis = "Die MAC-Adresse „" + saved.MAC + "“ taugt nichts. Bitte im Bearbeitungsdialog nachsehen."
 	default:
-		ziele, err := w.wecken(hw, saved.IP, saved.Port)
+		ziele, err := w.wecken(hw, saved.IP)
 		if err != nil {
 			slog.Error("Weckruf gescheitert", "gerät", saved.Name, "err", err)
 			v.Hinweis = "Der Weckruf konnte nicht gesendet werden."
@@ -249,28 +248,22 @@ func (w *Widget) macVorhanden(ctx context.Context, instanceID int64, mac string,
 	return err == nil && n > 0
 }
 
-// leseFormular nimmt die Eingaben und normiert die MAC-Adresse. Port und IP
-// sind optional; ohne Port nimmt das Gerät die neun, wie es die Sitte will.
+// leseFormular nimmt die Eingaben und normiert die MAC-Adresse. Die IP ist
+// optional; ohne Namen dient sie als Name – der Port ist immer die Neun.
 func leseFormular(r *http.Request) gerät {
 	g := gerät{
 		Name: strings.TrimSpace(r.PostFormValue("name")),
 		Icon: strings.TrimSpace(r.PostFormValue("icon")),
 		MAC:  strings.TrimSpace(r.PostFormValue("mac")),
 		IP:   strings.TrimSpace(r.PostFormValue("ip")),
-		Port: 9,
 	}
-	if roh := strings.TrimSpace(r.PostFormValue("port")); roh != "" {
-		n, err := strconv.Atoi(roh)
-		if err != nil || n < 1 || n > 65535 {
-			g.Fehler = "Der Port muss eine Zahl zwischen 1 und 65535 sein."
-			return g
-		}
-		g.Port = n
+	if g.Name == "" {
+		g.Name = g.IP
 	}
 	hw, err := net.ParseMAC(g.MAC)
 	switch {
 	case g.Name == "":
-		g.Fehler = "Bitte einen Namen angeben."
+		g.Fehler = "Bitte einen Namen oder eine IP-Adresse angeben."
 	case err != nil || len(hw) != 6:
 		g.Fehler = "Die MAC-Adresse schreibt man aa:bb:cc:dd:ee:ff."
 	case g.IP != "" && net.ParseIP(g.IP) == nil:
@@ -281,11 +274,11 @@ func leseFormular(r *http.Request) gerät {
 	return g
 }
 
-const selectGeräte = "SELECT id, name, icon, mac, ip, port FROM wol_devices WHERE instance_id = ?"
+const selectGeräte = "SELECT id, name, icon, mac, ip FROM wol_devices WHERE instance_id = ?"
 
 func scanGerät(row interface{ Scan(...any) error }) (gerät, error) {
 	var g gerät
-	err := row.Scan(&g.ID, &g.Name, &g.Icon, &g.MAC, &g.IP, &g.Port)
+	err := row.Scan(&g.ID, &g.Name, &g.Icon, &g.MAC, &g.IP)
 	return g, err
 }
 
@@ -317,8 +310,8 @@ func (w *Widget) find(r *http.Request, inst dashboard.Instance) (gerät, error) 
 
 func (w *Widget) insert(ctx context.Context, instanceID int64, g gerät) error {
 	_, err := w.db.ExecContext(ctx, `
-		INSERT INTO wol_devices (instance_id, name, icon, mac, ip, port, sort)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT coalesce(max(sort), 0) + 1 FROM wol_devices WHERE instance_id = ?1))`,
-		instanceID, g.Name, g.Icon, g.MAC, g.IP, g.Port)
+		INSERT INTO wol_devices (instance_id, name, icon, mac, ip, sort)
+		VALUES (?1, ?2, ?3, ?4, ?5, (SELECT coalesce(max(sort), 0) + 1 FROM wol_devices WHERE instance_id = ?1))`,
+		instanceID, g.Name, g.Icon, g.MAC, g.IP)
 	return err
 }

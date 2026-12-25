@@ -81,7 +81,7 @@ func TestScanUndHinzufügen(t *testing.T) {
 	contains(t, body, "Pixel-7", "kellerpi", "dc:71:44:aa:bb:cc", "Samsung · Smartphone", "Raspberry Pi", "Hinzufügen")
 
 	// Das Formular eines Scan-Treffers legt das Gerät an.
-	fromScan := url.Values{"name": {"Pixel-7"}, "icon": {"smartphone"}, "mac": {"DC:71:44:AA:BB:CC"}, "ip": {"192.168.0.33"}, "port": {"9"}}
+	fromScan := url.Values{"name": {"Pixel-7"}, "icon": {"smartphone"}, "mac": {"DC:71:44:AA:BB:CC"}, "ip": {"192.168.0.33"}}
 	if code, _ := do("POST", "/w/1/wol", fromScan); code != 200 {
 		t.Fatalf("Hinzufügen: %d", code)
 	}
@@ -96,7 +96,7 @@ func TestScanUndHinzufügen(t *testing.T) {
 	contains(t, body, "✓ dabei")
 
 	// Bearbeiten und Löschen.
-	if code, _ := do("PUT", "/w/1/wol/1", url.Values{"name": {"Handy"}, "mac": {"dc:71:44:aa:bb:cc"}, "port": {"7"}}); code != 200 {
+	if code, _ := do("PUT", "/w/1/wol/1", url.Values{"name": {"Handy"}, "mac": {"dc:71:44:aa:bb:cc"}}); code != 200 {
 		t.Fatalf("Ändern: %d", code)
 	}
 	_, body = do("GET", "/w/1", nil)
@@ -116,7 +116,6 @@ func TestValidierung(t *testing.T) {
 		{"name": {"Pi"}, "mac": {"irgendwas"}},
 		{"name": {"Pi"}, "mac": {"dc-a6-32"}}, // zu kurz für Ethernet
 		{"name": {"Pi"}, "mac": {"dc:a6:32:11:22:33"}, "ip": {"192.168.0.999"}},
-		{"name": {"Pi"}, "mac": {"dc:a6:32:11:22:33"}, "port": {"70000"}},
 	} {
 		code, body := do("POST", "/w/1/wol", kaputt)
 		if code != http.StatusUnprocessableEntity {
@@ -127,6 +126,12 @@ func TestValidierung(t *testing.T) {
 	if code, _ := do("POST", "/w/1/wol", gut); code != 200 {
 		t.Fatalf("saubere Eingabe: %d", code)
 	}
+	// Ohne Namen dient die IP als Name.
+	if code, _ := do("POST", "/w/1/wol", url.Values{"mac": {"dc:a6:32:44:55:66"}, "ip": {"192.168.0.66"}}); code != 200 {
+		t.Fatalf("nameleer mit IP: %d", code)
+	}
+	_, body := do("GET", "/w/1", nil)
+	contains(t, body, "192.168.0.66")
 	// Dieselbe MAC noch einmal – die Datenbank würde es ohnehin ablehnen.
 	code, body := do("POST", "/w/1/wol", url.Values{"name": {"Zwilling"}, "mac": {"DC:A6:32:11:22:33"}})
 	if code != http.StatusUnprocessableEntity {
@@ -137,12 +142,12 @@ func TestValidierung(t *testing.T) {
 
 func TestWecken(t *testing.T) {
 	widget, do := newApp(t)
-	var gerufen [3]any
-	widget.wecken = func(mac net.HardwareAddr, ip string, port int) ([]string, error) {
-		gerufen = [3]any{mac.String(), ip, port}
-		return sendeZiele(ip, port), nil
+	var gerufen [2]any
+	widget.wecken = func(mac net.HardwareAddr, ip string) ([]string, error) {
+		gerufen = [2]any{mac.String(), ip}
+		return sendeZiele(ip), nil
 	}
-	form := url.Values{"name": {"Arbeitszimmer"}, "mac": {"AA:BB:CC:DD:EE:FF"}, "ip": {"192.168.0.40"}, "port": {"9"}}
+	form := url.Values{"name": {"Arbeitszimmer"}, "mac": {"AA:BB:CC:DD:EE:FF"}, "ip": {"192.168.0.40"}}
 	if code, _ := do("POST", "/w/1/wol", form); code != 200 {
 		t.Fatalf("Anlegen: %d", code)
 	}
@@ -151,11 +156,11 @@ func TestWecken(t *testing.T) {
 		t.Fatalf("Wecken: %d", code)
 	}
 	contains(t, body, "Weckruf an „Arbeitszimmer“", "255.255.255.255:9", "192.168.0.255:9")
-	if gerufen[0] != "aa:bb:cc:dd:ee:ff" || gerufen[1] != "192.168.0.40" || gerufen[2] != 9 {
+	if gerufen[0] != "aa:bb:cc:dd:ee:ff" || gerufen[1] != "192.168.0.40" {
 		t.Errorf("wecken bekam %v", gerufen)
 	}
 
-	widget.wecken = func(net.HardwareAddr, string, int) ([]string, error) {
+	widget.wecken = func(net.HardwareAddr, string) ([]string, error) {
 		return nil, errors.New("Netz weg")
 	}
 	_, body = do("POST", "/w/1/wol/1/wake", nil)
@@ -180,7 +185,7 @@ func TestFremdeGeräte(t *testing.T) {
 	widget.scannen = func(context.Context) ([]Fund, error) { return nil, nil }
 	// Gerät 1 gehört zur Instanz von Benutzer 2.
 	if _, err := widget.db.Exec(
-		"INSERT INTO wol_devices (id, instance_id, name, icon, mac, ip, port, sort) VALUES (1, 2, 'fremd', '', '02:00:00:00:00:01', '', 9, 1)"); err != nil {
+		"INSERT INTO wol_devices (id, instance_id, name, icon, mac, ip, sort) VALUES (1, 2, 'fremd', '', '02:00:00:00:00:01', '', 1)"); err != nil {
 		t.Fatal(err)
 	}
 	for _, req := range [][2]string{
@@ -361,14 +366,14 @@ func TestMagischesPaketUndZiele(t *testing.T) {
 			t.Fatal("MAC fehlt im Wiederholungsteil")
 		}
 	}
-	ziele := sendeZiele("192.168.0.40", 9)
+	ziele := sendeZiele("192.168.0.40")
 	if len(ziele) != 2 || ziele[0] != "255.255.255.255:9" || ziele[1] != "192.168.0.255:9" {
 		t.Errorf("ziele: %v", ziele)
 	}
-	if ziele := sendeZiele("", 7); len(ziele) != 1 || ziele[0] != "255.255.255.255:7" {
+	if ziele := sendeZiele(""); len(ziele) != 1 || ziele[0] != "255.255.255.255:9" {
 		t.Errorf("ohne IP: %v", ziele)
 	}
-	if ziele := sendeZiele("fe80::1", 9); len(ziele) != 1 {
+	if ziele := sendeZiele("fe80::1"); len(ziele) != 1 {
 		t.Errorf("IPv6-Adresse soll nur den allgemeinen Broadcast liefern: %v", ziele)
 	}
 }
