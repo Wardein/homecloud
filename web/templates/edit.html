@@ -7,37 +7,16 @@
   <script src="{{asset "gridstack-all.js"}}" defer></script>
   <script src="{{asset "layout.js"}}" defer></script>
 </head>
-<body>
+<body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
   <header>
     <strong>Seite bearbeiten</strong>
     <span id="save-status" role="status"></span>
-    <form method="post" action="/api/widgets">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <select name="type" aria-label="Widget">
-        {{range .Types}}<option value="{{.Type}}">{{.Title}}</option>{{end}}
-      </select>
-      <button>Hinzufügen</button>
-    </form>
+    {{- template "widget-menu-button"}}
     <a id="done" class="button" href="/">Fertig</a>
   </header>
   <main class="grid-stack" data-csrf="{{.CSRF}}">
-    {{$csrf := .CSRF}}
-    {{range .Widgets}}
-    <div class="grid-stack-item" data-id="{{.ID}}" gs-x="{{.X}}" gs-y="{{.Y}}" gs-w="{{.W}}" gs-h="{{.H}}" gs-min-w="2" gs-min-h="2">
-      <section class="widget grid-stack-item-content">
-        <div class="widget-bar">
-          <h2>⠿ {{.Title}}</h2>
-          <form method="post" action="/w/{{.ID}}/remove"
-            data-confirm="Widget „{{.Title}}“ entfernen?{{with .RemovalWarning}} {{.}}{{end}}">
-            <input type="hidden" name="csrf_token" value="{{$csrf}}">
-            <button aria-label="{{.Title}} entfernen" title="Entfernen">✕</button>
-          </form>
-        </div>
-        {{/* inert: Der Inhalt ist nur Vorschau und stört nicht beim Ziehen. */}}
-        <div id="w-{{.ID}}" hx-get="/w/{{.ID}}" hx-trigger="load" inert>Lädt …</div>
-      </section>
-    </div>
-    {{end}}
+    {{range .Widgets}}{{template "widget-edit-frame" .}}{{end}}
   </main>
+  {{template "widget-panel"}}
 </body>
 </html>

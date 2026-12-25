@@ -9,10 +9,12 @@ import (
 	"net/http"
 )
 
-// Widget ist eine Art von Widget. Jede davon kann mehrfach auf der Seite liegen.
+// Widget ist eine Art von Widget.
 type Widget interface {
 	Type() string                   // "links", "notes", ...
 	Title() string                  // Anzeigename
+	Icon() string                   // Emoji fürs Widget-Menü
+	Description() string            // kurzer Satz fürs Widget-Menü
 	DefaultConfig() json.RawMessage // z. B. Ort fürs Wetter
 	DefaultSize() (w, h int)        // Rasterzellen
 	Render(ctx context.Context, inst Instance) (template.HTML, error)
@@ -28,8 +30,14 @@ type Seeder interface {
 	Seed(ctx context.Context, tx *sql.Tx, instanceID int64, host string) error
 }
 
-// RemovalWarner können Widgets erfüllen, deren Inhalte beim Entfernen von der
-// Seite verloren gehen. Der Text erscheint in der Rückfrage.
+// Repeatable können Widgets erfüllen, von denen mehrere sinnvoll sind, z. B.
+// das Wetter an zwei Orten. Label unterscheidet sie im Widget-Menü.
+type Repeatable interface {
+	Label(ctx context.Context, inst Instance) (string, error)
+}
+
+// RemovalWarner können Widgets erfüllen, deren Inhalte beim endgültigen Löschen
+// verloren gehen. Der Text erscheint in der Rückfrage.
 type RemovalWarner interface {
 	RemovalWarning() string
 }
@@ -41,4 +49,5 @@ type Instance struct {
 	Type       string
 	X, Y, W, H int
 	Config     json.RawMessage
+	Hidden     bool // liegt nicht auf der Seite, behält aber alles
 }

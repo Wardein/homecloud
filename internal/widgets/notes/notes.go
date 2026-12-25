@@ -60,6 +60,20 @@ func (n *Widget) Title() string {
 	return "Notizen"
 }
 
+func (n *Widget) Icon() string {
+	if n.postit {
+		return "📌"
+	}
+	return "📝"
+}
+
+func (n *Widget) Description() string {
+	if n.postit {
+		return "Ein Zettel, der immer offen ist"
+	}
+	return "Überschriften aller Notizen"
+}
+
 func (*Widget) DefaultConfig() json.RawMessage { return json.RawMessage("{}") }
 func (*Widget) DefaultSize() (w, h int)        { return 6, 4 }
 

@@ -64,11 +64,21 @@
     event.preventDefault();
     afterSave(() => { location.href = event.target.href; });
   });
-  document.addEventListener('submit', (event) => {
+  // Auch das Widget-Menü wartet: Es sucht freie Plätze im gespeicherten Layout.
+  document.addEventListener('htmx:confirm', (event) => {
+    if (!event.detail.elt.closest('.widget-menu, .widget-bar')) return;
     event.preventDefault();
-    const form = event.target;
-    if (!form.dataset.confirm || confirm(form.dataset.confirm)) {
-      afterSave(() => form.submit());
+    pending.then(() => event.detail.issueRequest(false));
+  });
+
+  // Das Menü ändert die Seite über HTMX; gridstack erfährt es hier.
+  document.addEventListener('htmx:afterSettle', (event) => {
+    if (event.detail.target?.id !== 'widget-menu') return;
+    for (const node of [...grid.engine.nodes]) {
+      if (!node.el.isConnected) grid.removeWidget(node.el, false);
+    }
+    for (const item of element.querySelectorAll('.grid-stack-item')) {
+      if (!item.gridstackNode && !item.matches('.grid-stack-placeholder')) grid.makeWidget(item);
     }
   });
 })();

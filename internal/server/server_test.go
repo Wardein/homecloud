@@ -240,16 +240,61 @@ func TestEditPage(t *testing.T) {
 	}
 	edit := b.do("GET", "/edit", nil, nil)
 	expect(t, edit, http.StatusOK, "")
-	for _, want := range []string{"gridstack-all.js", `gs-w="6"`, `action="/w/1/remove"`, `<option value="links">`} {
+	for _, want := range []string{"gridstack-all.js", `gs-w="6"`, `hx-put="/widgets/1"`} {
 		if !strings.Contains(edit.body, want) {
 			t.Errorf("%q fehlt auf der Bearbeiten-Seite", want)
 		}
 	}
 	expect(t, b.do("PUT", "/api/layout", nil, nil), http.StatusForbidden, "")
-	form := url.Values{"csrf_token": {b.csrf("/edit")}}
-	expect(t, b.do("POST", "/w/1/remove", form, nil), http.StatusSeeOther, "/edit")
-	// Ein entferntes Widget kommt beim nächsten Aufruf nicht zurück.
-	if home := b.do("GET", "/", nil, nil); !strings.Contains(home.body, "Noch keine Widgets") {
-		t.Error("entferntes Widget ist wieder da")
+}
+
+func TestWidgetMenu(t *testing.T) {
+	b := newBrowser(t)
+	b.login("geheim-123")
+	token := b.csrf("/")
+	do := func(method, path, page string, form url.Values) response {
+		t.Helper()
+		header := http.Header{}
+		header.Set("HX-Request", "true")
+		header.Set("HX-Current-URL", b.base+page)
+		header.Set(csrfHeader, token)
+		return b.do(method, path, form, header)
 	}
+	has := func(res response, wants ...string) {
+		t.Helper()
+		expect(t, res, http.StatusOK, "")
+		for _, want := range wants {
+			if !strings.Contains(res.body, want) {
+				t.Errorf("%q fehlt in:\n%s", want, res.body)
+			}
+		}
+	}
+	on := url.Values{"visible": {"1"}}
+
+	expect(t, b.do("PUT", "/widgets/1", nil, nil), http.StatusForbidden, "") // ohne CSRF-Token
+	has(do("GET", "/widgets", "/", nil), "Kacheln zu deinen Diensten", "Jellyfin", "checked", `href="/edit"`)
+
+	hidden := do("PUT", "/widgets/1", "/", nil)
+	has(hidden, `<div id="widget-1" hx-swap-oob="delete">`, "endgültig löschen?", "Die Links darin")
+	if strings.Contains(hidden.body, "checked") {
+		t.Error("ausgeblendetes Widget steht noch auf an")
+	}
+	// Es kommt beim nächsten Aufruf nicht zurück.
+	if home := b.do("GET", "/", nil, nil); strings.Contains(home.body, `id="widget-1"`) {
+		t.Error("ausgeblendetes Widget ist auf der Seite")
+	}
+	has(do("PUT", "/widgets/1", "/", on), `beforeend:.grid"`, `id="widget-1"`, "Jellyfin")
+
+	edit := do("POST", "/widgets", "/edit", url.Values{"type": {"links"}})
+	has(edit, `beforeend:.grid-stack"`, `gs-w="6"`, `id="widget-2"`, "Noch ohne Links")
+	if strings.Contains(edit.body, `href="/edit"`) {
+		t.Error("Bearbeiten-Modus verweist auf sich selbst")
+	}
+	has(do("PUT", "/widgets/2", "/", nil))
+	if res := do("DELETE", "/widgets/2", "/", nil); strings.Contains(res.body, "Noch ohne Links") {
+		t.Error("gelöschtes Widget steht noch im Menü")
+	}
+	expect(t, do("PUT", "/widgets/2", "/", on), http.StatusNotFound, "")
+	expect(t, do("PUT", "/widgets/abc", "/", on), http.StatusNotFound, "")
+	expect(t, do("POST", "/widgets", "/", url.Values{"type": {"gibtsnicht"}}), http.StatusBadRequest, "")
 }

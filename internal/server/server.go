@@ -34,6 +34,10 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, f
 	mux := http.NewServeMux()
 	mux.Handle("GET /{$}", s.requireLogin(s.index))
 	mux.Handle("GET /edit", s.requireLogin(s.edit))
+	mux.Handle("GET /widgets", s.requireLogin(s.widgetMenu))
+	mux.Handle("POST /widgets", s.requireLogin(s.addWidget))
+	mux.Handle("PUT /widgets/{id}", s.requireLogin(s.setWidget))
+	mux.Handle("DELETE /widgets/{id}", s.requireLogin(s.deleteWidget))
 	mux.Handle("GET /assistant", s.requireLogin(s.assistantPage))
 	mux.Handle("POST /assistant", s.requireLogin(s.addAssistant))
 	mux.Handle("PUT /assistant/{id}", s.requireLogin(s.setAssistant))
@@ -63,15 +67,6 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, f
 	return logRequests(outer), nil
 }
 
-// widgetFrame ist der Platzhalter einer Instanz; den Inhalt lädt HTMX nach.
-type widgetFrame struct {
-	dashboard.Instance
-	Title       string
-	Column, Row int // CSS zählt Rasterlinien ab 1
-
-	RemovalWarning string
-}
-
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	user := auth.CurrentUser(r.Context())
 	if err := s.dash.AddDefaults(r.Context(), user.ID, hostname(r)); err != nil {
@@ -87,33 +82,6 @@ func (s *server) filePage(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) edit(w http.ResponseWriter, r *http.Request) {
 	s.renderDashboard(w, r, "edit.html")
-}
-
-func (s *server) renderDashboard(w http.ResponseWriter, r *http.Request, name string) {
-	user := auth.CurrentUser(r.Context())
-	instances, err := s.dash.Instances(r.Context(), user.ID)
-	if err != nil {
-		serverError(w, "Widgets laden", err)
-		return
-	}
-	var frames []widgetFrame
-	for _, inst := range instances {
-		// Widgets, die es im Programm nicht mehr gibt, werden übersprungen.
-		widget := s.dash.Widget(inst.Type)
-		if widget == nil {
-			continue
-		}
-		frame := widgetFrame{Instance: inst, Title: widget.Title(), Column: inst.X + 1, Row: inst.Y + 1}
-		if warner, ok := widget.(dashboard.RemovalWarner); ok {
-			frame.RemovalWarning = warner.RemovalWarning()
-		}
-		frames = append(frames, frame)
-	}
-	s.render(w, http.StatusOK, name, struct {
-		CSRF, UserName string
-		Widgets        []widgetFrame
-		Types          []dashboard.Widget // Auswahl zum Hinzufügen
-	}{csrfToken(r), user.Name, frames, s.dash.Widgets()})
 }
 
 // hostname liefert den Namen aus der Adresszeile ohne Port.

@@ -36,8 +36,26 @@ func New(db *sql.DB, dash *dashboard.Dashboard) (*Widget, error) {
 
 func (*Widget) Type() string                   { return "links" }
 func (*Widget) Title() string                  { return "Links" }
+func (*Widget) Icon() string                   { return "🔗" }
+func (*Widget) Description() string            { return "Kacheln zu deinen Diensten" }
 func (*Widget) DefaultConfig() json.RawMessage { return json.RawMessage("{}") }
 func (*Widget) DefaultSize() (w, h int)        { return 6, 3 }
+
+// Label nennt die ersten Links, damit sich mehrere Widgets unterscheiden lassen.
+func (l *Widget) Label(ctx context.Context, inst dashboard.Instance) (string, error) {
+	list, err := l.list(ctx, inst.ID)
+	if err != nil {
+		return "", err
+	}
+	if len(list) == 0 {
+		return "Noch ohne Links", nil
+	}
+	var names []string
+	for _, link := range list[:min(len(list), 3)] {
+		names = append(names, link.Name)
+	}
+	return strings.Join(names, ", "), nil
+}
 
 // RemovalWarning weist darauf hin, dass die Links zum Widget gehören.
 func (*Widget) RemovalWarning() string { return "Die Links darin werden mitgelöscht." }

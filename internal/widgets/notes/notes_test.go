@@ -18,9 +18,10 @@ import (
 )
 
 type app struct {
-	t   *testing.T
-	db  *sql.DB
-	mux *http.ServeMux
+	t    *testing.T
+	db   *sql.DB
+	dash *dashboard.Dashboard
+	mux  *http.ServeMux
 }
 
 // newApp legt zwei Benutzer mit je einer Liste und einem Postit an: Benutzer 1
@@ -50,7 +51,7 @@ func newApp(t *testing.T) *app {
 	}
 	mux := http.NewServeMux()
 	dash.Routes(mux)
-	return &app{t, db, mux}
+	return &app{t, db, dash, mux}
 }
 
 func (a *app) do(user int64, method, path string, form url.Values, status int) string {
@@ -265,9 +266,14 @@ func TestForeignNotes(t *testing.T) {
 func TestNotesSurviveWidgetRemoval(t *testing.T) {
 	a := newApp(t)
 	a.save(1, "POST", "/w/1/notes", note1("Bleibt", ""))
-	a.do(1, "POST", "/w/1/remove", nil, http.StatusSeeOther)
-	a.do(1, "POST", "/api/widgets", url.Values{"type": {"notes"}}, http.StatusSeeOther)
-	contains(t, a.do(1, "GET", "/w/5", nil, 200), "Bleibt")
+	if err := a.dash.Delete(t.Context(), 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	inst, err := a.dash.Add(t.Context(), 1, a.dash.Widget("notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, a.do(1, "GET", fmt.Sprintf("/w/%d", inst.ID), nil, 200), "Bleibt")
 }
 
 func TestMarkdownIsSafe(t *testing.T) {

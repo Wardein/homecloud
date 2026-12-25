@@ -32,7 +32,7 @@ func (p Position) valid() bool {
 }
 
 // SaveLayout speichert die Positionen ganz oder gar nicht. Gehört eine Instanz
-// nicht dem Benutzer oder gibt es sie nicht mehr, kommt sql.ErrNoRows.
+// nicht dem Benutzer oder liegt sie nicht mehr auf der Seite, kommt sql.ErrNoRows.
 func (d *Dashboard) SaveLayout(ctx context.Context, userID int64, layout []Position) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -41,7 +41,7 @@ func (d *Dashboard) SaveLayout(ctx context.Context, userID int64, layout []Posit
 	defer tx.Rollback()
 	for _, p := range layout {
 		res, err := tx.ExecContext(ctx,
-			"UPDATE widget_instances SET x = ?, y = ?, w = ?, h = ? WHERE id = ? AND user_id = ?",
+			"UPDATE widget_instances SET x = ?, y = ?, w = ?, h = ? WHERE id = ? AND user_id = ? AND hidden = 0",
 			p.X, p.Y, p.W, p.H, p.ID, userID)
 		if err != nil {
 			return err
@@ -70,48 +70,11 @@ func (d *Dashboard) putLayout(w http.ResponseWriter, r *http.Request) {
 	err := d.SaveLayout(r.Context(), auth.CurrentUser(r.Context()).ID, layout)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		http.Error(w, "Ein Widget gibt es nicht mehr. Bitte die Seite neu laden.", http.StatusConflict)
+		http.Error(w, "Ein Widget liegt nicht mehr auf der Seite. Bitte die Seite neu laden.", http.StatusConflict)
 	case err != nil:
 		slog.Error("Layout speichern fehlgeschlagen", "err", err)
 		http.Error(w, "Interner Fehler", http.StatusInternalServerError)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
-}
-
-// Add legt eine leere Instanz am ersten freien Platz an.
-func (d *Dashboard) Add(ctx context.Context, userID int64, widget Widget) error {
-	tx, err := d.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := addInstance(ctx, tx, userID, widget); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func (d *Dashboard) postWidget(w http.ResponseWriter, r *http.Request) {
-	widget := d.Widget(r.PostFormValue("type"))
-	if widget == nil {
-		http.Error(w, "Unbekanntes Widget", http.StatusBadRequest)
-		return
-	}
-	if err := d.Add(r.Context(), auth.CurrentUser(r.Context()).ID, widget); err != nil {
-		slog.Error("Widget hinzufügen fehlgeschlagen", "err", err)
-		http.Error(w, "Interner Fehler", http.StatusInternalServerError)
-		return
-	}
-	http.Redirect(w, r, "/edit", http.StatusSeeOther)
-}
-
-// remove löscht die Instanz. Ihre Inhalte räumt die Datenbank über
-// ON DELETE CASCADE mit ab.
-func (d *Dashboard) remove(w http.ResponseWriter, r *http.Request, inst Instance) error {
-	if _, err := d.db.ExecContext(r.Context(), "DELETE FROM widget_instances WHERE id = ?", inst.ID); err != nil {
-		return err
-	}
-	http.Redirect(w, r, "/edit", http.StatusSeeOther)
-	return nil
 }

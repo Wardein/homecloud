@@ -38,8 +38,22 @@ func New(db *sql.DB, dash *dashboard.Dashboard) (*Widget, error) {
 
 func (*Widget) Type() string                   { return "weather" }
 func (*Widget) Title() string                  { return "Wetter" }
+func (*Widget) Icon() string                   { return "⛅" }
+func (*Widget) Description() string            { return "Vorhersage für einen Ort" }
 func (*Widget) DefaultConfig() json.RawMessage { return json.RawMessage("{}") }
 func (*Widget) DefaultSize() (w, h int)        { return 6, 3 }
+
+// Label nennt den eingestellten Ort.
+func (*Widget) Label(_ context.Context, inst dashboard.Instance) (string, error) {
+	var p place
+	if err := json.Unmarshal(inst.Config, &p); err != nil {
+		return "", err
+	}
+	if p.Name == "" {
+		return "Noch ohne Ort", nil
+	}
+	return p.Name, nil
+}
 
 func (we *Widget) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /w/{id}/weather/edit", we.dash.Handle(we, we.edit))

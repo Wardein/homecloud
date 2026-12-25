@@ -55,9 +55,7 @@ func (d *Dashboard) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /w/{id}", d.handle("", func(w http.ResponseWriter, r *http.Request, inst Instance) error {
 		return d.WriteInstance(w, r, inst)
 	}))
-	mux.HandleFunc("POST /w/{id}/remove", d.handle("", d.remove))
 	mux.HandleFunc("PUT /api/layout", d.putLayout)
-	mux.HandleFunc("POST /api/widgets", d.postWidget)
 	for _, w := range d.widgets {
 		w.Routes(mux)
 	}
@@ -115,12 +113,12 @@ func (d *Dashboard) handle(typ string, next InstanceHandler) http.HandlerFunc {
 	}
 }
 
-const selectInstances = "SELECT id, user_id, type, x, y, w, h, config FROM widget_instances"
+const selectInstances = "SELECT id, user_id, type, x, y, w, h, config, hidden FROM widget_instances"
 
 func scanInstance(row interface{ Scan(...any) error }) (Instance, error) {
 	var i Instance
 	var config string
-	err := row.Scan(&i.ID, &i.UserID, &i.Type, &i.X, &i.Y, &i.W, &i.H, &config)
+	err := row.Scan(&i.ID, &i.UserID, &i.Type, &i.X, &i.Y, &i.W, &i.H, &config, &i.Hidden)
 	i.Config = []byte(config)
 	return i, err
 }
@@ -146,7 +144,8 @@ func listInstances(ctx context.Context, q querier, userID int64) ([]Instance, er
 	return list, rows.Err()
 }
 
-// Instances liefert die Widgets des Benutzers von oben links nach unten rechts.
+// Instances liefert alle Widgets des Benutzers von oben links nach unten
+// rechts, auch die ausgeblendeten.
 func (d *Dashboard) Instances(ctx context.Context, userID int64) ([]Instance, error) {
 	return listInstances(ctx, d.db, userID)
 }
@@ -177,12 +176,12 @@ func (d *Dashboard) AddDefaults(ctx context.Context, userID int64, host string) 
 		} else if n == 0 {
 			continue
 		}
-		id, err := addInstance(ctx, tx, userID, widget)
+		inst, err := addInstance(ctx, tx, userID, widget)
 		if err != nil {
 			return err
 		}
 		if seeder, ok := widget.(Seeder); ok {
-			if err := seeder.Seed(ctx, tx, id, host); err != nil {
+			if err := seeder.Seed(ctx, tx, inst.ID, host); err != nil {
 				return err
 			}
 		}
@@ -190,39 +189,44 @@ func (d *Dashboard) AddDefaults(ctx context.Context, userID int64, host string) 
 	return tx.Commit()
 }
 
-func addInstance(ctx context.Context, tx *sql.Tx, userID int64, widget Widget) (int64, error) {
+func addInstance(ctx context.Context, tx *sql.Tx, userID int64, widget Widget) (Instance, error) {
 	existing, err := listInstances(ctx, tx, userID)
 	if err != nil {
-		return 0, err
+		return Instance{}, err
 	}
-	w, h := widget.DefaultSize()
-	x, y := freeSpot(existing, w, h)
+	inst := Instance{UserID: userID, Type: widget.Type(), Config: widget.DefaultConfig()}
+	inst.W, inst.H = widget.DefaultSize()
+	inst.X, inst.Y = freeSpot(existing, inst.W, inst.H)
 	res, err := tx.ExecContext(ctx,
 		"INSERT INTO widget_instances (user_id, type, x, y, w, h, config) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		userID, widget.Type(), x, y, w, h, string(widget.DefaultConfig()))
+		userID, inst.Type, inst.X, inst.Y, inst.W, inst.H, string(inst.Config))
 	if err != nil {
-		return 0, err
+		return Instance{}, err
 	}
-	return res.LastInsertId()
+	inst.ID, err = res.LastInsertId()
+	return inst, err
 }
 
 // freeSpot sucht zeilenweise den ersten Platz, an dem w×h Zellen frei sind.
+// Ausgeblendete Widgets belegen keinen.
 func freeSpot(existing []Instance, w, h int) (x, y int) {
 	w = min(w, Columns)
 	for y := 0; ; y++ {
 		for x := 0; x+w <= Columns; x++ {
-			free := true
-			for _, e := range existing {
-				if x < e.X+e.W && e.X < x+w && y < e.Y+e.H && e.Y < y+h {
-					free = false
-					break
-				}
-			}
-			if free {
+			if isFree(existing, x, y, w, h) {
 				return x, y
 			}
 		}
 	}
+}
+
+func isFree(existing []Instance, x, y, w, h int) bool {
+	for _, e := range existing {
+		if !e.Hidden && x < e.X+e.W && e.X < x+w && y < e.Y+e.H && e.Y < y+h {
+			return false
+		}
+	}
+	return true
 }
 
 // SetConfig speichert die Einstellungen einer Instanz.

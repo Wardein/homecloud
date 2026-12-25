@@ -32,7 +32,10 @@ und laufen beim Start automatisch; bestehende Dateien nicht mehr ändern.
 Ein neues Widget besteht aus einem Paket unter `internal/widgets/`, das
 `dashboard.Widget` erfüllt, einem Template unter `web/templates/widgets/` und der
 Registrierung in `cmd/homecloud/main.go`. Als Vorlage dient `links`. Neue Widgets
-erscheinen bei jedem Benutzer einmal automatisch auf der Seite.
+erscheinen bei jedem Benutzer einmal automatisch auf der Seite und stehen im Menü
+„Widgets“. Dort lassen sie sich aus- und wieder einblenden; Inhalt, Einstellungen
+und Platz bleiben dabei erhalten. Sind mehrere Widgets einer Art sinnvoll, erfüllt
+sie zusätzlich `dashboard.Repeatable`.
 
 `web/static/htmx.min.js` ist htmx 2.0.11, `gridstack-all.js` und
 `gridstack.min.css` sind gridstack 14.1.1, alles unverändert aus den npm-Paketen.
