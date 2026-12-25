@@ -22,6 +22,7 @@ type server struct {
 	dash      *dashboard.Dashboard
 	limiter   loginLimiter
 	oidc      *oidcLogin // nil: Anmeldung über einen Anbieter ist aus
+	oidcOnly  bool       // Login-Seite bietet nur den Anbieter an
 }
 
 // New baut den HTTP-Handler mit allen Routen. dav beantwortet Kalender-Apps,
@@ -54,6 +55,7 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, f
 			slog.Warn("Anmeldung über den Anbieter deaktiviert", "err", err)
 		} else {
 			s.oidc = o
+			s.oidcOnly = oidcCfg.Only
 			mux.HandleFunc("GET /oidc/start", o.start)
 			mux.HandleFunc("GET /oidc/callback", s.oidcCallback(o))
 		}

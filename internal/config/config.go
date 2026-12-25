@@ -38,6 +38,9 @@ type OIDC struct {
 	// Kleinschreibung). Leer heißt: jeder Benutzer des Anbieters darf sich
 	// anmelden.
 	AllowedUsers []string `toml:"allowed_users"`
+	// Only blendet das Formular mit Name und Passwort auf der Login-Seite
+	// aus; angemeldet wird dann nur über den Anbieter. Braucht Enabled.
+	Only bool `toml:"only"`
 }
 
 // Files beschreibt den Ordner, den das Dateien-Widget zeigt.
@@ -72,6 +75,9 @@ func Load(path string) (Config, error) {
 	// Tippfehler in Schlüsseln sollen auffallen statt still ignoriert zu werden.
 	if unknown := meta.Undecoded(); len(unknown) > 0 {
 		return Config{}, fmt.Errorf("Konfiguration %s: unbekannte Schlüssel %v", path, unknown)
+	}
+	if cfg.OIDC.Only && !cfg.OIDC.Enabled {
+		return Config{}, fmt.Errorf("Konfiguration %s: oidc only ohne oidc enabled sperrt jeden Zugang aus", path)
 	}
 	return cfg, nil
 }

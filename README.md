@@ -60,6 +60,11 @@ Adresse aus `redirect_url` auf die Sekunde genau, z. B.
 `Abmelden` beendet nur die Sitzung in Homecloud; beim Anbieter bleibt der
 Browser angemeldet, der nächste Klick auf den Knopf meldet daher sofort wieder an.
 
+Mit `only = true` im Abschnitt `[oidc]` verschwindet das Formular mit Name und
+Passwort ganz: Die Login-Seite führt dann direkt zum Anbieter und bietet nur
+dort noch Ausweichmöglichkeiten. Ist der Anbieter beim Start nicht erreichbar,
+bleibt das Formular trotzdem sichtbar – sonst käme niemand mehr hinein.
+
 ## Kalender
 
 Termine liegen als iCalendar-Text (RFC 5545) in der Datenbank. Das Programm ist

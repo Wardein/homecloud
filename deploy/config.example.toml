@@ -40,3 +40,6 @@ client_secret = ""
 redirect_url = ""
 # Erlaubte Anamen vom Anbieter (ohne Groß-/Kleinschreibung). Leer: alle
 allowed_users = []
+# true: Name und Passwort sind auf der Login-Seite ausgeblendet, es gibt nur
+# den Knopf zum Anbieter (und der Anbieter ist erreichbar)
+only = false

@@ -4,9 +4,14 @@
 <body>
   <main class="login">
     <h1>Homecloud</h1>
+    {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+    {{if .Only}}
+    <div class="oidc">
+      <a href="/oidc/start">Via OIDC anmelden</a>
+    </div>
+    {{else}}
     <form method="post" action="/login">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
       <label>Name
         <input name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" required autofocus>
       </label>
@@ -18,8 +23,9 @@
     {{if .OIDC}}
     <div class="oidc">
       <p class="oidc-oder">oder</p>
-      <a href="/oidc/start">Beim Anbieter anmelden</a>
+      <a href="/oidc/start">Via OIDC anmelden</a>
     </div>
+    {{end}}
     {{end}}
   </main>
 </body>

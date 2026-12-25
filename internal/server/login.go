@@ -69,6 +69,7 @@ func (s *server) sessionUser(r *http.Request) (auth.User, error) {
 type loginPage struct {
 	CSRF, Name, Error string
 	OIDC              bool // Knopf zur Anmeldung beim Anbieter zeigen
+	Only              bool // Name und Passwort sind ganz ausgeblendet
 }
 
 func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -76,13 +77,23 @@ func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	seites := loginPage{CSRF: csrfToken(r), OIDC: s.oidc != nil}
+	seites := loginPage{CSRF: csrfToken(r), OIDC: s.oidc != nil, Only: s.oidc != nil && s.oidcOnly}
 	// Fehlermeldungen vom Anbieterablauf kommen als Frage in der Adresse.
 	seites.Error = r.URL.Query().Get("error")
+	// Ohne anderes Login gleich zum Anbieter, damit die Seite ein Klick spart.
+	if seites.Only && seites.Error == "" {
+		http.Redirect(w, r, "/oidc/start", http.StatusSeeOther)
+		return
+	}
 	s.render(w, http.StatusOK, "login.html", seites)
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	if s.oidc != nil && s.oidcOnly {
+		// Ohne Formular gibt es hier nichts zu versuchen.
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
 	name := r.PostFormValue("name")
 	addr, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

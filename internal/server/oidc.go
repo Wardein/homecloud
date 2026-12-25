@@ -87,9 +87,10 @@ func (o *oidcLogin) state(flow string) string {
 }
 
 // start schickt den Browser zum Anbieter. Der flow enthält Nonce und
-// PKCE-Prüfer, durch einen Punkt getrennt; beide sind Zufallswerte ohne Punkt.
+// PKCE-Prüfer, durch einen Punkt getrennt. Der Prüfer ist nach RFC 7636
+// 43 bis 128 Zeichen lang; der Nonce von Hand erzeugt ist kürzer, aber egal.
 func (o *oidcLogin) start(w http.ResponseWriter, r *http.Request) {
-	nonce, pruefer := rand.Text(), rand.Text()
+	nonce, pruefer := rand.Text(), oauth2.GenerateVerifier()
 	flow := nonce + "." + pruefer
 	setCookie(w, r, oidcFlowCookie, flow, 10*time.Minute)
 	loginURL := o.oauth2.AuthCodeURL(o.state(flow),
