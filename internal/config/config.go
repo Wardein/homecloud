@@ -41,6 +41,10 @@ type OIDC struct {
 	// Only blendet das Formular mit Name und Passwort auf der Login-Seite
 	// aus; angemeldet wird dann nur über den Anbieter. Braucht Enabled.
 	Only bool `toml:"only"`
+	// Logout beendet beim Abmelden auch die Sitzung beim Anbieter. Bleibt
+	// das aus, meldet der Anbieter im Browser sofort wieder an – viele
+	// halten das für einen Defekt. An ist die Empfehlung.
+	Logout bool `toml:"logout"`
 }
 
 // Files beschreibt den Ordner, den das Dateien-Widget zeigt.
@@ -64,6 +68,7 @@ func Load(path string) (Config, error) {
 	cfg := Config{
 		Listen: ":8080", Database: "homecloud.db", Timezone: "Europe/Berlin",
 		Files: Files{Writable: true, RequireMount: true},
+		OIDC:  OIDC{Logout: true},
 	}
 	if path == "" {
 		return cfg, nil

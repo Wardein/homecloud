@@ -93,7 +93,7 @@ func TestOIDC(t *testing.T) {
 	ctx := t.Context()
 
 	// Unbekanntes Anbieterkonto: Der Benutzer entsteht mit dem Namen vom Anbieter.
-	token, err := s.LoginOIDC(ctx, "sub-1", "max")
+	token, err := s.LoginOIDC(ctx, "sub-1", "max", "id-token-von-max")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,9 +105,13 @@ func TestOIDC(t *testing.T) {
 	if _, err := s.Login(ctx, "max", "irgendwas"); !errors.Is(err, ErrInvalidLogin) {
 		t.Errorf("lokale Anmeldung hätte scheitern müssen, kam %v", err)
 	}
+	// Der gemerkte id_token liegt an der Sitzung und gilt nur für sie.
+	if roh, err := s.SessionIDToken(ctx, token); err != nil || roh != "id-token-von-max" {
+		t.Errorf("SessionIDToken = %q, %v, erwartet id-token-von-max", roh, err)
+	}
 
 	// Dasselbe Anbieterkonto bleibt sich treu, auch wenn der Name sich ändert.
-	if _, err := s.LoginOIDC(ctx, "sub-1", "anderer-name"); err != nil {
+	if _, err := s.LoginOIDC(ctx, "sub-1", "anderer-name", ""); err != nil {
 		t.Fatal(err)
 	}
 	var name string
@@ -122,7 +126,7 @@ func TestOIDC(t *testing.T) {
 	if err := s.CreateUser(ctx, "eva", "geheim-123"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.LoginOIDC(ctx, "sub-2", "eva"); err != nil {
+	if _, err := s.LoginOIDC(ctx, "sub-2", "eva", ""); err != nil {
 		t.Fatal(err)
 	}
 	var anzahl int
@@ -137,12 +141,24 @@ func TestOIDC(t *testing.T) {
 	}
 
 	// Ein Konto, das an ein anderes Anbieterkonto hängt, bleibt zu.
-	if _, err := s.LoginOIDC(ctx, "sub-3", "eva"); !errors.Is(err, ErrInvalidLogin) {
+	if _, err := s.LoginOIDC(ctx, "sub-3", "eva", ""); !errors.Is(err, ErrInvalidLogin) {
 		t.Errorf("fremdes Anbieterkonto: %v, erwartet ErrInvalidLogin", err)
 	}
 	for _, in := range [][2]string{{"", "max"}, {"sub-9", " "}} {
-		if _, err := s.LoginOIDC(ctx, in[0], in[1]); !errors.Is(err, ErrInvalidLogin) {
+		if _, err := s.LoginOIDC(ctx, in[0], in[1], ""); !errors.Is(err, ErrInvalidLogin) {
 			t.Errorf("LoginOIDC(%q): %v, erwartet ErrInvalidLogin", in, err)
 		}
+	}
+
+	// Eine lokal angemeldete Sitzung hat keinen id_token.
+	if err := s.CreateUser(ctx, "lia", "geheim-123"); err != nil {
+		t.Fatal(err)
+	}
+	lokal, err := s.Login(ctx, "lia", "geheim-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if roh, err := s.SessionIDToken(ctx, lokal); err != nil || roh != "" {
+		t.Errorf("lokale Sitzung mit id_token: %q, %v", roh, err)
 	}
 }

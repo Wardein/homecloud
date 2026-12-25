@@ -95,8 +95,9 @@ func (s *Service) Login(ctx context.Context, name, password string) (token strin
 // (OpenID Connect) angemeldet ist. Wiedererkannt wird über die beständige
 // sub. Gibt es noch keinen Zugriff, entsteht ein Benutzer unter dem Namen vom
 // Anbieter; gehört der Name schon einem bestehenden Benutzer, wird dessen
-// Konto mit dem Anbieterkonto verbunden.
-func (s *Service) LoginOIDC(ctx context.Context, subject, name string) (string, error) {
+// Konto mit dem Anbieterkonto verbunden. Der id_token bleibt an der Sitzung
+// liegen, damit die Abmeldung beim Anbieter gezeigt werden kann.
+func (s *Service) LoginOIDC(ctx context.Context, subject, name, idToken string) (string, error) {
 	subject = strings.TrimSpace(subject)
 	name = strings.TrimSpace(name)
 	if subject == "" || name == "" {
@@ -106,7 +107,7 @@ func (s *Service) LoginOIDC(ctx context.Context, subject, name string) (string, 
 	var id int64
 	err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE oidc_subject = ?", subject).Scan(&id)
 	if err == nil {
-		return s.newSession(ctx, id)
+		return s.newSessionToken(ctx, id, idToken)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
@@ -143,19 +144,19 @@ func (s *Service) LoginOIDC(ctx context.Context, subject, name string) (string, 
 		if err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE name = ?", name).Scan(&id); err != nil {
 			return "", err
 		}
-		return s.verbinden(ctx, subject, id)
+		return s.verbinden(ctx, subject, id, idToken)
 	case err != nil:
 		return "", err
 	default:
 		// Bestehendes Konto mit demselben Namen ans Anbieterkonto anhängen.
-		return s.verbinden(ctx, subject, id)
+		return s.verbinden(ctx, subject, id, idToken)
 	}
-	return s.newSession(ctx, id)
+	return s.newSessionToken(ctx, id, idToken)
 }
 
 // verbinden hängt ein Konto an das Anbieterkonto. Ein Konto, das schon an ein
 // anderes Anbieterkonto hängt, bleibt zu – das verhindert Verwechslung.
-func (s *Service) verbinden(ctx context.Context, subject string, id int64) (string, error) {
+func (s *Service) verbinden(ctx context.Context, subject string, id int64, idToken string) (string, error) {
 	res, err := s.db.ExecContext(ctx,
 		"UPDATE users SET oidc_subject = ? WHERE id = ? AND oidc_subject IS NULL", subject, id)
 	if err != nil {
@@ -166,22 +167,41 @@ func (s *Service) verbinden(ctx context.Context, subject string, id int64) (stri
 	} else if n == 0 {
 		return "", ErrInvalidLogin
 	}
-	return s.newSession(ctx, id)
+	return s.newSessionToken(ctx, id, idToken)
 }
 
 // newSession legt eine Sitzung für einen Benutzer an. Abgelaufene Sitzungen
 // räumt sie dabei auf, das erspart einen Hintergrundjob.
 func (s *Service) newSession(ctx context.Context, userID int64) (string, error) {
+	return s.newSessionToken(ctx, userID, "")
+}
+
+// newSessionToken legt eine Sitzung an und merkt sich den id_token des
+// Anbieters, falls die Anmeldung über ihn lief.
+func (s *Service) newSessionToken(ctx context.Context, userID int64, idToken string) (string, error) {
 	now := time.Now()
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
 		return "", err
 	}
 	token := rand.Text()
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
-		hashToken(token), userID, now.Add(SessionDuration).Unix()); err != nil {
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO sessions (token, user_id, expires_at, id_token) VALUES (?, ?, ?, ?)",
+		hashToken(token), userID, now.Add(SessionDuration).Unix(), idToken); err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+// SessionIDToken liefert den gemerkten id_token einer Sitzung, leer, wenn es
+// ihn nicht gibt (lokale Anmeldung oder Sitzungen älteren Stands).
+func (s *Service) SessionIDToken(ctx context.Context, token string) (string, error) {
+	var roh string
+	err := s.db.QueryRowContext(ctx,
+		"SELECT COALESCE(id_token, '') FROM sessions WHERE token = ? AND expires_at > ?",
+		hashToken(token), time.Now().Unix()).Scan(&roh)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return roh, err
 }
 
 // UserBySession liefert den Benutzer zum Cookie-Token oder ErrNoSession.

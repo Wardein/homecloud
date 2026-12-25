@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -28,10 +29,12 @@ const oidcFlowCookie = "homecloud_oidc_flow"
 // kurzlebiges Cookie, was die Browser angefangen haben; der state ist ein
 // Schlüssel davon, sodass niemand fremde Abläufe einschleusen kann.
 type oidcLogin struct {
-	oauth2   *oauth2.Config
-	verifier *oidc.IDTokenVerifier
-	key      []byte // HMAC-Schlüssel für den state, gilt bis zum Neustart
-	allowed  map[string]struct{}
+	oauth2     *oauth2.Config
+	verifier   *oidc.IDTokenVerifier
+	key        []byte // HMAC-Schlüssel für den state, gilt bis zum Neustart
+	allowed    map[string]struct{}
+	endSession string // Adresse zum Beenden der Anbieter-Sitzung, leer: unbekannt
+	postLogout string // wohin der Anbieter nach dem Abmelden zurückschickt
 }
 
 // newOIDC baut die Anmeldung nach der Konfiguration. Der Anbieter wird dabei
@@ -67,6 +70,15 @@ func newOIDC(ctx context.Context, cfg config.OIDC) (*oidcLogin, error) {
 		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
 		key:      []byte(rand.Text()),
 	}
+	if cfg.Logout {
+		// go-oidc kennt den Abmeldeendpunkt nicht; in der Entdeckung steht er
+		// trotzdem, also lesen wir ihn dort selbst.
+		o.endSession = entdeckungEndSession(dialCtx, cfg.Issuer)
+		if ziel, err := url.Parse(cfg.RedirectURL); err == nil {
+			ziel.Path, ziel.RawQuery = "/login", ""
+			o.postLogout = ziel.String()
+		}
+	}
 	if len(cfg.AllowedUsers) > 0 {
 		o.allowed = make(map[string]struct{}, len(cfg.AllowedUsers))
 		for _, name := range cfg.AllowedUsers {
@@ -84,6 +96,51 @@ func (o *oidcLogin) state(flow string) string {
 	m := hmac.New(sha256.New, o.key)
 	m.Write([]byte(flow))
 	return hex.EncodeToString(m.Sum(nil))
+}
+
+// entdeckungEndSession holt die Adresse, an der der Anbieter seine Sitzung
+// beendet (RP-initiated logout). Leer, wenn es sie nicht gibt oder nicht
+// erreichbar ist – dann bleibt die Anbieter-Sitzung beim Abmelden bestehen.
+func entdeckungEndSession(ctx context.Context, issuer string) string {
+	anfrage, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		strings.TrimRight(issuer, "/")+"/.well-known/openid-configuration", nil)
+	if err != nil {
+		return ""
+	}
+	antwort, err := http.DefaultClient.Do(anfrage)
+	if err != nil {
+		return ""
+	}
+	defer antwort.Body.Close()
+	var angaben struct {
+		EndSession string `json:"end_session_endpoint"`
+	}
+	if err := json.NewDecoder(antwort.Body).Decode(&angaben); err != nil {
+		return ""
+	}
+	return angaben.EndSession
+}
+
+// providerLogout ist die Adresse, die der Browser beim Abmelden aufruft, damit
+// der Anbieter seine Sitzung beendet und danach zur Login-Seite zurückschickt.
+// Als Nachweis dient der id_token der Sitzung; ohne ihn verweigert der Anbieter
+// die automatische Rückkehr. Die Rückkehradresse muss beim Anbieter als
+// Weiterleitungs-URL eingetragen sein. Leer, wenn der Anbieter das nicht kann.
+func (o *oidcLogin) providerLogout(idToken string) string {
+	if o.endSession == "" || idToken == "" {
+		return ""
+	}
+	u, err := url.Parse(o.endSession)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	q.Set("id_token_hint", idToken)
+	if o.postLogout != "" {
+		q.Set("post_logout_redirect_uri", o.postLogout)
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // start schickt den Browser zum Anbieter. Der flow enthält Nonce und
@@ -176,7 +233,7 @@ func (s *server) oidcCallback(o *oidcLogin) http.HandlerFunc {
 			}
 		}
 
-		token, err := s.auth.LoginOIDC(ctx, angaben.Subject, name)
+		token, err := s.auth.LoginOIDC(ctx, angaben.Subject, name, roh)
 		if err != nil {
 			zurueck(w, r, "sitzung", err, abgelehnt)
 			return

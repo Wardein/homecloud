@@ -57,8 +57,10 @@ bestimmte Namen beschränken. Der Anbieter braucht als Weiterleitungs-URL die
 Adresse aus `redirect_url` auf die Sekunde genau, z. B.
 `http://192.168.1.10:8080/oidc/callback`.
 
-`Abmelden` beendet nur die Sitzung in Homecloud; beim Anbieter bleibt der
-Browser angemeldet, der nächste Klick auf den Knopf meldet daher sofort wieder an.
+`Abmelden` beendet standardmäßig auch die Sitzung beim Anbieter (`logout = true`);
+die Rückkehradresse `…/login` muss beim Anbieter als „Post logout redirect
+URI" eingetragen sein. Mit `logout = false` bleibt der Browser dort angemeldet
+und der nächste Klick auf den Knopf meldet sofort wieder an.
 
 Mit `only = true` im Abschnitt `[oidc]` verschwindet das Formular mit Name und
 Passwort ganz: Die Login-Seite führt dann direkt zum Anbieter und bietet nur

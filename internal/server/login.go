@@ -124,14 +124,26 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	ziel := "/login"
+	c, err := r.Cookie(sessionCookie)
+	if err == nil {
+		// Beim Anbieter ebenfalls abmelden, sonst meldet er den Browser gleich
+		// wieder an und Ausloggen wirkt wirkungslos. Nötig ist der id_token
+		// der Sitzung; bei lokaler Anmeldung gibt es ihn nicht.
+		if s.oidc != nil {
+			if roh, err := s.auth.SessionIDToken(r.Context(), c.Value); err == nil {
+				if anbieter := s.oidc.providerLogout(roh); anbieter != "" {
+					ziel = anbieter
+				}
+			}
+		}
 		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
 			serverError(w, "Abmeldung", err)
 			return
 		}
 	}
 	setCookie(w, r, sessionCookie, "", -time.Second)
-	http.Redirect(w, r, "/login", http.StatusSeeOther)
+	http.Redirect(w, r, ziel, http.StatusSeeOther)
 }
 
 // setCookie setzt ein Cookie; maxAge 0 heißt: bis der Browser schließt,
