@@ -1635,7 +1635,6 @@ button:disabled {
 }
 
 button.wol-icon-button {
-  anchor-name: --wol-symbol;
   display: inline-flex;
   align-items: center;
   padding: 0.3rem 0.55rem;
@@ -1657,10 +1656,11 @@ button.wol-icon-button {
 }
 
 /* Wo Anchor-Positionierung sitzt, klebt das Pop-over am Knopf – auch beim
-   Scrollen; nahe dem unteren Rand klapppt es nach oben um. */
+   Scrollen; nahe dem unteren Rand klapppt es nach oben um. Die zugehörigen
+   Namen (anchor-name/position-anchor) vergibt das Skript paarweise, damit
+   nicht alle Pop-overs am letzten Knopf hängen. */
 @supports (anchor-name: --probe) {
   .wol-popover {
-    position-anchor: --wol-symbol;
     position-area: bottom span-left;
     position-try: flip-block;
     margin-top: 0.35rem;

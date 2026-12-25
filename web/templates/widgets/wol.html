@@ -56,6 +56,7 @@
       if (window.wolIconPopInit) return;
       window.wolIconPopInit = true;
       var offen = null;
+      var ankerZähler = 0;
       function positioniere() {
         if (!offen) return;
         if (window.CSS && CSS.supports && CSS.supports("anchor-name", "--probe")) return;
@@ -69,6 +70,11 @@
         var pop = knopf.nextElementSibling;
         if (!pop) return;
         offen = { knopf: knopf, pop: pop };
+        // Paarweiser Ankername, sonst gewinnen andere Knöpfe die Suche.
+        ankerZähler += 1;
+        var anker = "--wol-anker-" + ankerZähler;
+        knopf.style.setProperty("anchor-name", anker);
+        pop.style.setProperty("position-anchor", anker);
         if (typeof pop.showPopover === "function") {
           pop.showPopover();
         } else {
