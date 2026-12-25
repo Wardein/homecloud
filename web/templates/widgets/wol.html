@@ -55,20 +55,30 @@
     (function () {
       if (window.wolIconPopInit) return;
       window.wolIconPopInit = true;
+      var offen = null;
+      function positioniere() {
+        if (!offen) return;
+        if (window.CSS && CSS.supports && CSS.supports("anchor-name", "--probe")) return;
+        var rand = offen.knopf.getBoundingClientRect();
+        offen.pop.style.left = Math.max(8, Math.min(rand.left, window.innerWidth - 270)) + "px";
+        offen.pop.style.top = (rand.bottom + 6) + "px";
+      }
       document.addEventListener("click", function (e) {
         var knopf = e.target.closest && e.target.closest(".wol-icon-button");
         if (!knopf) return;
         var pop = knopf.nextElementSibling;
         if (!pop) return;
+        offen = { knopf: knopf, pop: pop };
         if (typeof pop.showPopover === "function") {
-          var rand = knopf.getBoundingClientRect();
-          pop.style.left = Math.max(8, Math.min(rand.left, window.innerWidth - 270)) + "px";
-          pop.style.top = (rand.bottom + 6) + "px";
           pop.showPopover();
         } else {
           pop.classList.toggle("wol-offen");
         }
+        positioniere();
       });
+      document.addEventListener("toggle", function (e) {
+        if (offen && e.target === offen.pop && e.newState === "closed") offen = null;
+      }, true);
       document.addEventListener("change", function (e) {
         var radio = e.target;
         if (!radio.matches || !radio.matches("input[name=symbolwahl]")) return;
@@ -79,7 +89,12 @@
         var pop = radio.closest(".wol-popover");
         if (pop.classList.contains("wol-offen")) pop.classList.remove("wol-offen");
         else if (typeof pop.hidePopover === "function") pop.hidePopover();
+        offen = null;
       });
+      /* Ohne Anchor-Positionierung (ältere Browser) folgt das Pop-over beim
+         Scrollen nach; sonst erledigt das die CSS-Ankerung. */
+      window.addEventListener("scroll", positioniere, true);
+      window.addEventListener("resize", positioniere);
     })();
   </script>
 </div>

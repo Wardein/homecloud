@@ -1635,6 +1635,7 @@ button:disabled {
 }
 
 button.wol-icon-button {
+  anchor-name: --wol-symbol;
   display: inline-flex;
   align-items: center;
   padding: 0.3rem 0.55rem;
@@ -1647,7 +1648,23 @@ button.wol-icon-button {
   flex-wrap: wrap;
   gap: 0.25rem;
   width: min(16rem, calc(100vw - 2rem));
-  padding: 0.4rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgb(18 32 58);
+  color: var(--text);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+}
+
+/* Wo Anchor-Positionierung sitzt, klebt das Pop-over am Knopf – auch beim
+   Scrollen; nahe dem unteren Rand klapppt es nach oben um. */
+@supports (anchor-name: --probe) {
+  .wol-popover {
+    position-anchor: --wol-symbol;
+    position-area: bottom span-left;
+    position-try: flip-block;
+    margin-top: 0.35rem;
+  }
 }
 
 .wol-popover:popover-open,
@@ -1662,9 +1679,14 @@ button.wol-icon-button {
 .wol-popover label.wol-icons {
   display: inline-flex;
   padding: 0.25rem;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  background: var(--raised);
   cursor: pointer;
+}
+
+.wol-popover label.wol-icons:hover {
+  background: var(--raised-hover);
 }
 
 .wol-popover input {
@@ -1674,12 +1696,12 @@ button.wol-icon-button {
 }
 
 .wol-popover label:has(input:checked) {
-  border-color: currentColor;
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-color: var(--accent);
 }
 
 .wol-popover label:has(input:focus-visible) {
-  outline: 2px solid Highlight;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* Der Suchknopf dreht einen kleinen Kreis, solange der Scan läuft. */
