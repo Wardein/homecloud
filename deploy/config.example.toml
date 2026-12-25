@@ -41,7 +41,8 @@ redirect_url = ""
 # Erlaubte Anamen vom Anbieter (ohne Groß-/Kleinschreibung). Leer: alle
 allowed_users = []
 # true: Name und Passwort sind auf der Login-Seite ausgeblendet, es gibt nur
-# den Knopf zum Anbieter (und der Anbieter ist erreichbar)
+# den Knopf zum Anbieter; über …/login?password bleibt das Formular als
+# Ausweg erreichbar, falls der Anbieter ausfällt
 only = false
 # true: Beim Abmelden beendet Homecloud auch die Sitzung beim Anbieter; sonst
 # meldet der Browser sich dort sofort wieder an. Die Rückkehradresse

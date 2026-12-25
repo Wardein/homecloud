@@ -58,6 +58,7 @@ func New(authService *auth.Service, dash *dashboard.Dashboard, dav, assistant, f
 			s.oidcOnly = oidcCfg.Only
 			mux.HandleFunc("GET /oidc/start", o.start)
 			mux.HandleFunc("GET /oidc/callback", s.oidcCallback(o))
+			mux.HandleFunc("/oidc/claim", s.oidcClaim(o))
 		}
 	}
 

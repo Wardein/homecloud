@@ -51,10 +51,13 @@ OpenID-Connect-Anbieter, zum Beispiel Keycloak. Die Anmeldung mit Name und
 Passwort bleibt daneben möglich.
 
 Beim ersten Anmelden über den Anbieter entsteht ein Benutzer mit dem Namen vom
-Anbieter (`preferred_username`); heißt er schon wie ein bestehender Benutzer,
-wird dessen Konto verbunden. Mit `allowed_users` lässt sich die Anmeldung auf
-bestimmte Namen beschränken. Der Anbieter braucht als Weiterleitungs-URL die
-Adresse aus `redirect_url` auf die Sekunde genau, z. B.
+Anbieter (`preferred_username`). Trägt den Namen aber schon ein bestehendes
+Konto, wird es nicht allein über den Namen verbunden – sonst käme jemand mit
+dem Anbieterkonto ANNA ohne Passwort ins lokale Konto anna. Die Person weist
+sich aus, indem sie ihr Homecloud-Passwort eingibt; wer ohnehin schon als
+dieses Konto angemeldet ist, wird direkt verbunden. Mit `allowed_users` lässt
+sich die Anmeldung auf bestimmte Namen beschränken. Der Anbieter braucht als
+Weiterleitungs-URL die Adresse aus `redirect_url` auf die Sekunde genau, z. B.
 `http://192.168.1.10:8080/oidc/callback`.
 
 `Abmelden` beendet standardmäßig auch die Sitzung beim Anbieter (`logout = true`);
@@ -64,8 +67,9 @@ und der nächste Klick auf den Knopf meldet sofort wieder an.
 
 Mit `only = true` im Abschnitt `[oidc]` verschwindet das Formular mit Name und
 Passwort ganz: Die Login-Seite führt dann direkt zum Anbieter und bietet nur
-dort noch Ausweichmöglichkeiten. Ist der Anbieter beim Start nicht erreichbar,
-bleibt das Formular trotzdem sichtbar – sonst käme niemand mehr hinein.
+dort noch Ausweichmöglichkeiten. Fällt der Anbieter aus – schon beim Start
+oder später im Betrieb –, bleibt über `…/login?password` der Weg zum Formular
+erhalten; ein kleiner Hinweis auf der Login-Seite weist darauf hin.
 
 ## Kalender
 

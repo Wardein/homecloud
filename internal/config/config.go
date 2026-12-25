@@ -39,7 +39,9 @@ type OIDC struct {
 	// anmelden.
 	AllowedUsers []string `toml:"allowed_users"`
 	// Only blendet das Formular mit Name und Passwort auf der Login-Seite
-	// aus; angemeldet wird dann nur über den Anbieter. Braucht Enabled.
+	// aus; angemeldet wird dann nur über den Anbieter. Über …/login?password
+	// bleibt das Formular als Ausweg erreichbar, falls der Anbieter ausfällt.
+	// Braucht Enabled.
 	Only bool `toml:"only"`
 	// Logout beendet beim Abmelden auch die Sitzung beim Anbieter. Bleibt
 	// das aus, meldet der Anbieter im Browser sofort wieder an – viele

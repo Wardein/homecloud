@@ -8,9 +8,10 @@
     {{if .Only}}
     <div class="oidc">
       <a href="/oidc/start">Via OIDC anmelden</a>
+      <p class="hint"><a href="/login?password">Anbieter nicht erreichbar? Mit Passwort anmelden</a></p>
     </div>
     {{else}}
-    <form method="post" action="/login">
+    <form method="post" action="{{if .PasswordFlucht}}/login?password=1{{else}}/login{{end}}">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <label>Name
         <input name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" required autofocus>

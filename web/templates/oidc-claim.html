@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>{{template "head"}}</head>
+<body>
+  <main class="login">
+    <h1>Konto verbinden</h1>
+    {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+    <p class="hint">Beim Anbieter bist du als <strong>{{.Name}}</strong> angemeldet, aber den
+      Namen trägt in Homecloud schon ein eigenes Konto. Gib das Passwort dieses
+      Kontos ein – danach ist es mit dem Anbieterkonto verbunden.</p>
+    <form method="post" action="/oidc/claim">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <label>Passwort für {{.Name}}
+        <input type="password" name="password" autocomplete="current-password" required autofocus>
+      </label>
+      <button>Verbinden und anmelden</button>
+    </form>
+    <p class="hint"><a href="/login">Abbrechen</a></p>
+  </main>
+</body>
+</html>

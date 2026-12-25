@@ -24,6 +24,11 @@ var (
 	// ErrInvalidLogin verrät absichtlich nicht, ob Name oder Passwort falsch war.
 	ErrInvalidLogin = errors.New("Name oder Passwort falsch")
 	ErrNoSession    = errors.New("keine gültige Sitzung")
+	// ErrNameTaken heißt: Der Namen vom Anbieter trägt hier schon ein eigenes
+	// Konto. Der Name allein ist kein Beweis für die Person dahinter – das
+	// Konto wird erst über VerbindeOIDC verbunden, nachdem die Person das
+	// Konto-Passwort oder eine angemeldete Sitzung vorgewiesen hat.
+	ErrNameTaken = errors.New("Name schon in Benutzung")
 )
 
 type User struct {
@@ -74,29 +79,42 @@ func (s *Service) CreateUser(ctx context.Context, name, password string) error {
 	return nil
 }
 
+// VerifyPassword prüft Name und Passwort und gibt die Kennung der Person
+// zurück, ohne eine Sitzung anzulegen. So kann der Verbingungsweg beim
+// Anbieter prüfen, dass wirklich die Person selbst am eigenen Konto sitzt.
+func (s *Service) VerifyPassword(ctx context.Context, name, password string) (int64, error) {
+	var id int64
+	hash := s.dummyHash
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, password_hash FROM users WHERE name = ?", strings.TrimSpace(name)).Scan(&id, &hash)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	if id == 0 || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
+		return 0, ErrInvalidLogin
+	}
+	return id, nil
+}
+
 // Login prüft die Zugangsdaten und legt eine Sitzung an. Das zurückgegebene
 // Token gehört ins Cookie; gespeichert wird nur sein Hash.
 func (s *Service) Login(ctx context.Context, name, password string) (token string, err error) {
-	var id int64
-	hash := s.dummyHash
-	err = s.db.QueryRowContext(ctx,
-		"SELECT id, password_hash FROM users WHERE name = ?", strings.TrimSpace(name)).Scan(&id, &hash)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	id, err := s.VerifyPassword(ctx, name, password)
+	if err != nil {
 		return "", err
 	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil || id == 0 {
-		return "", ErrInvalidLogin
-	}
-
 	return s.newSession(ctx, id)
 }
 
 // LoginOIDC legt eine Sitzung für jemanden an, der beim externen Anbieter
 // (OpenID Connect) angemeldet ist. Wiedererkannt wird über die beständige
-// sub. Gibt es noch keinen Zugriff, entsteht ein Benutzer unter dem Namen vom
-// Anbieter; gehört der Name schon einem bestehenden Benutzer, wird dessen
-// Konto mit dem Anbieterkonto verbunden. Der id_token bleibt an der Sitzung
-// liegen, damit die Abmeldung beim Anbieter gezeigt werden kann.
+// sub. Gibt es zu dem Anbieterkonto noch keinen Zugriff, entsteht ein
+// Benutzer unter dem Namen vom Anbieter. Trägt der Namen aber schon ein
+// bestehendes Konto, gibt es ErrNameTaken: Der Anbietername allein beweist
+// nicht, dass dieselbe Person dahintersteckt – sonst käme jemand mit dem
+// Anbieterkonto ANNA direkt im lokalen Konto anna an. Verbunden wird so ein
+// Konto erst über VerbindeOIDC. Der id_token bleibt an der Sitzung liegen,
+// damit die Abmeldung beim Anbieter gezeigt werden kann.
 func (s *Service) LoginOIDC(ctx context.Context, subject, name, idToken string) (string, error) {
 	subject = strings.TrimSpace(subject)
 	name = strings.TrimSpace(name)
@@ -115,43 +133,50 @@ func (s *Service) LoginOIDC(ctx context.Context, subject, name, idToken string) 
 
 	// Zu dem Anbieterkonto gibt es noch keinen Zugriff.
 	err = s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE name = ?", name).Scan(&id)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		// Neuer Benutzer: das Passwort gehört dem Anbieter, hier steht nur
-		// ein Zufallswert, den niemand bei der lokalen Anmeldung nutzen kann.
-		hash, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), bcrypt.DefaultCost)
+	if !errors.Is(err, sql.ErrNoRows) {
 		if err != nil {
 			return "", err
 		}
-		res, err := s.db.ExecContext(ctx,
-			"INSERT INTO users (name, password_hash, oidc_subject) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING",
-			name, string(hash), subject)
-		if err != nil {
-			return "", err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return "", err
-		}
-		if n == 1 {
-			if id, err = res.LastInsertId(); err != nil {
-				return "", err
-			}
-			break
-		}
-		// Der Name ist inzwischen vergeben – an das Konto hängt sich unten
-		// das Anbieterkonto an.
-		if err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE name = ?", name).Scan(&id); err != nil {
-			return "", err
-		}
-		return s.verbinden(ctx, subject, id, idToken)
-	case err != nil:
+		return "", ErrNameTaken
+	}
+
+	// Neuer Benutzer: das Passwort gehört dem Anbieter, hier steht nur
+	// ein Zufallswert, den niemand bei der lokalen Anmeldung nutzen kann.
+	hash, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), bcrypt.DefaultCost)
+	if err != nil {
 		return "", err
-	default:
-		// Bestehendes Konto mit demselben Namen ans Anbieterkonto anhängen.
-		return s.verbinden(ctx, subject, id, idToken)
+	}
+	res, err := s.db.ExecContext(ctx,
+		"INSERT INTO users (name, password_hash, oidc_subject) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING",
+		name, string(hash), subject)
+	if err != nil {
+		return "", err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if n == 0 {
+		// Inzwischen hat jemand den Namen bekommen – ob die Person zu dem
+		// Konto gehört, prüft erst VerbindeOIDC.
+		return "", ErrNameTaken
+	}
+	if id, err = res.LastInsertId(); err != nil {
+		return "", err
 	}
 	return s.newSessionToken(ctx, id, idToken)
+}
+
+// VerbindeOIDC hängt das Anbieterkonto an das Konto mit der Kennung und legt
+// eine Sitzung an. Die Aufrufer müssen vorher geprüft haben, dass die Person
+// selbst am Steuer sitzt – mit dem Passwort des Kontos oder einer Sitzung,
+// die schon angemeldet ist. Ein Konto, das an ein anderes Anbieterkonto
+// hängt, bleibt zu.
+func (s *Service) VerbindeOIDC(ctx context.Context, subject string, userID int64, idToken string) (string, error) {
+	if userID == 0 || strings.TrimSpace(subject) == "" {
+		return "", ErrInvalidLogin
+	}
+	return s.verbinden(ctx, subject, userID, idToken)
 }
 
 // verbinden hängt ein Konto an das Anbieterkonto. Ein Konto, das schon an ein

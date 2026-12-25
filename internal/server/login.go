@@ -70,6 +70,13 @@ type loginPage struct {
 	CSRF, Name, Error string
 	OIDC              bool // Knopf zur Anmeldung beim Anbieter zeigen
 	Only              bool // Name und Passwort sind ganz ausgeblendet
+	PasswordFlucht    bool // Formular bleibt offen, auch wenn nur der Anbieter erlaubt wäre
+}
+
+// claimPage ist die Seite, auf der ein Anbieterkonto gegen das Passwort des
+// gleichnamigen Homecloud-Kontos verbunden wird.
+type claimPage struct {
+	CSRF, Name, Error string
 }
 
 func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -78,8 +85,14 @@ func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seites := loginPage{CSRF: csrfToken(r), OIDC: s.oidc != nil, Only: s.oidc != nil && s.oidcOnly}
-	// Fehlermeldungen vom Anbieterablauf kommen als Frage in der Adresse.
-	seites.Error = r.URL.Query().Get("error")
+	// Fehlermeldungen vom Anbieterablauf kommen als festes Kürzel in der
+	// Adresse; nur bekannte Kürzel bekommen ihren Text.
+	seites.Error = oidcFehler[r.URL.Query().Get("error")]
+	// Fällt der Anbieter im laufenden Betrieb aus, führt /login?password zurück
+	// zum Formular – sonst sperrt only = true bis zum Neustart alle aus.
+	if r.URL.Query().Has("password") {
+		seites.Only, seites.PasswordFlucht = false, true
+	}
 	// Ohne anderes Login gleich zum Anbieter, damit die Seite ein Klick spart.
 	if seites.Only && seites.Error == "" {
 		http.Redirect(w, r, "/oidc/start", http.StatusSeeOther)
@@ -89,8 +102,9 @@ func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	if s.oidc != nil && s.oidcOnly {
-		// Ohne Formular gibt es hier nichts zu versuchen.
+	if s.oidc != nil && s.oidcOnly && !r.URL.Query().Has("password") {
+		// Ohne Formular gibt es hier nichts zu versuchen. Der Ausweg über
+		// /login?password bleibt erlaubt, falls der Anbieter ausfällt.
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}

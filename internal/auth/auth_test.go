@@ -122,12 +122,14 @@ func TestOIDC(t *testing.T) {
 		t.Errorf("Benutzer heißt %q, erwartet max", name)
 	}
 
-	// Ein bestehendes lokales Konto wird verbunden statt doppelt angelegt.
+	// Ein bestehendes lokales Konto wird nicht allein über den Namen
+	// verbunden – sonst käme jemand mit dem Anbieterkonto eva ohne Passwort
+	// ins lokale Konto eva.
 	if err := s.CreateUser(ctx, "eva", "geheim-123"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.LoginOIDC(ctx, "sub-2", "eva", ""); err != nil {
-		t.Fatal(err)
+	if _, err := s.LoginOIDC(ctx, "sub-2", "eva", ""); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("LoginOIDC auf bestehendes Konto: %v, erwartet ErrNameTaken", err)
 	}
 	var anzahl int
 	if err := db.QueryRow("SELECT count(*) FROM users").Scan(&anzahl); err != nil {
@@ -136,13 +138,41 @@ func TestOIDC(t *testing.T) {
 	if anzahl != 2 {
 		t.Errorf("%d Benutzer, erwartet 2", anzahl)
 	}
+	// Ohne das Passwort des Kontos bleibt die Verbindung zu.
+	if _, err := s.VerifyPassword(ctx, "eva", "falsch"); !errors.Is(err, ErrInvalidLogin) {
+		t.Errorf("falsches Passwort: %v, erwartet ErrInvalidLogin", err)
+	}
+	// Mit dem Passwort darf verbunden werden; die lokale Anmeldung bleibt.
+	userID, err := s.VerifyPassword(ctx, "eva", "geheim-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err = s.VerbindeOIDC(ctx, "sub-2", userID, "id-token-von-eva")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user, err := s.UserBySession(ctx, token); err != nil || user.Name != "eva" {
+		t.Errorf("Sitzung nach Verbindung: %v %+v", err, user)
+	}
 	if _, err := s.Login(ctx, "eva", "geheim-123"); err != nil {
 		t.Errorf("die lokale Anmeldung muss weiter gehen, kam %v", err)
 	}
 
 	// Ein Konto, das an ein anderes Anbieterkonto hängt, bleibt zu.
-	if _, err := s.LoginOIDC(ctx, "sub-3", "eva", ""); !errors.Is(err, ErrInvalidLogin) {
-		t.Errorf("fremdes Anbieterkonto: %v, erwartet ErrInvalidLogin", err)
+	if _, err := s.LoginOIDC(ctx, "sub-3", "eva", ""); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("LoginOIDC sub-3 auf verbundenem Konto: %v, erwartet ErrNameTaken", err)
+	}
+	if _, err := s.VerbindeOIDC(ctx, "sub-3", userID, ""); !errors.Is(err, ErrInvalidLogin) {
+		t.Errorf("zweites Anbieterkonto: %v, erwartet ErrInvalidLogin", err)
+	}
+
+	// Die sub unterscheidet Groß- und Kleinschreibung (OpenID Connect):
+	// "AbC" und "aBc" sind verschiedene Anbieterkonten.
+	if _, err := s.LoginOIDC(ctx, "AbC", "tim", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoginOIDC(ctx, "aBc", "tim", ""); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("sub aBc: %v, erwartet ErrNameTaken (kein tim-Konto klauen)", err)
 	}
 	for _, in := range [][2]string{{"", "max"}, {"sub-9", " "}} {
 		if _, err := s.LoginOIDC(ctx, in[0], in[1], ""); !errors.Is(err, ErrInvalidLogin) {
