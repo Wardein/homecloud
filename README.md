@@ -1,7 +1,8 @@
 # Homecloud
 
-Dashboard für den Raspberry Pi: Notizen, Kalender, Wetter, Links und Dateien auf
-einer Seite. Ein einziges Go-Programm mit serverseitig erzeugtem HTML.
+Dashboard für den Raspberry Pi: Notizen, Kalender, Wetter, Links, Dateien und
+Wake on LAN auf einer Seite. Ein einziges Go-Programm mit serverseitig
+erzeugtem HTML.
 
 Ziele, Architektur und Meilensteine: [Projektplan](Homecloud-Projektplan.md).
 
@@ -170,6 +171,25 @@ diese Zeile (`ro`: Jellyfin darf nur lesen):
 
 Aus `/mnt/usb-share/Filme` wird `/mnt/usb-share/Jellyfin/Filme`. Im Container bleibt
 es `/media/Filme`, die Bibliotheken müssen also nicht geändert werden.
+
+## Wake on LAN
+
+Das Widget hält die Geräte bereit, die per MAGIC-Paket aufwachen sollen. Unter
+“Geräte bearbeiten” liegt ein Knopf “Geräte im Netz suchen”: Er listet alles, was
+zuletzt im Netz unterwegs war (die Nachbartabelle des Rechners), samt Namen aus
+der Rückwärtssuche und geratenem Gerätetyp als Symbol – 🍓 für Raspberry Pi, 📱
+ fürs Smartphone, 🖥️ für den Desktop. Ein Klick auf “Hinzufügen” nimmt das Gerät
+in die eigene Liste auf; Namen und Symbol lassen sich danach frei ändern.
+
+- **Wecken** schickt das MAGIC-Paket an `255.255.255.255` und, falls eine IP
+  gespeichert ist, zusätzlich an deren Adressgruppe (`x.y.z.255`, bei /24
+  angenommen). Der Port ist einstellbar, meist 9.
+- Der **Punkt** an der Kachel zeigt, ob das Gerät gerade im Netz sichtbar ist.
+- Schlafende Geräte sind unsichtbar und tauchen im Scan nicht auf – ihre
+  MAC-Adresse trägt man manuell ein. Sie steht meist im Router.
+- Der Rechner selbst muss Wake-on-LAN einschalten (BIOS/UEFI und
+  Netzwerktreiber, unter Linux `ethtool`). MAGIC-Pakete gehen nicht über
+  Router hinweg; Homecloud und Zielgerät sollten im selben Netz hängen.
 
 ## Auf dem Pi
 

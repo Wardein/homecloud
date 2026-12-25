@@ -1,0 +1,407 @@
+// Netz-Sicht des Wake-on-LAN-Widgets: Geräte über die Nachbartabelle finden,
+// ihre Art erraten und MAGIC-Pakete versenden.
+package wol
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Fund ist ein Gerät, das der Scan im Netz gesehen hat.
+type Fund struct {
+	IP     string
+	MAC    string
+	Name   string // Realm-Name, wenn die Rückwärtssuche etwas hergibt
+	Vendor string // Hersteller der Netzwerkkarte, wenn bekannt
+	Typ    string // "desktop", "smartphone", ...
+	Icon   string
+	Dabei  bool // steht schon in der Liste des Benutzers
+}
+
+// Anzeige ist der Zusatz hinter dem Namen in der Scanliste.
+func (f Fund) Anzeige() string {
+	art := artNamen[f.Typ]
+	switch {
+	case f.Vendor != "" && f.Typ == "unbekannt":
+		return f.Vendor
+	case f.Vendor != "":
+		return f.Vendor + " · " + art
+	default:
+		return art
+	}
+}
+
+// symbole und artNamen hängen an den erratenen Gerätearten.
+var symbole = map[string]string{
+	"desktop":      "🖥️",
+	"laptop":       "💻",
+	"smartphone":   "📱",
+	"tablet":       "📲",
+	"raspberry":    "🍓",
+	"nas":          "🗄️",
+	"tv":           "📺",
+	"router":       "🛰️",
+	"drucker":      "🖨️",
+	"lautsprecher": "🔊",
+	"smart":        "🏠",
+	"vm":           "🧊",
+	"unbekannt":    "❓",
+}
+
+var artNamen = map[string]string{
+	"desktop":      "Desktop-PC",
+	"laptop":       "Notebook",
+	"smartphone":   "Smartphone",
+	"tablet":       "Tablet",
+	"raspberry":    "Raspberry Pi",
+	"nas":          "NAS",
+	"tv":           "Fernseher",
+	"router":       "Router",
+	"drucker":      "Drucker",
+	"lautsprecher": "Lautsprecher",
+	"smart":        "Smart Home",
+	"vm":           "VM oder Container",
+}
+
+// hersteller steht hinter einer OUI, also den ersten drei Bytes einer MAC.
+type hersteller struct {
+	name string
+	typ  string // Geräteart, die der Hersteller typisch liefert; leer: unklar
+}
+
+// oui ist eine Auswahl häufiger Hersteller. Sie ist bewusst klein: ein
+// falscher Label-Stick wäre ärgerlicher als ein unbekanntes Gerät, und der
+// Name aus der Rückwärtssuche entscheidet ohnehin zuerst.
+var oui = map[string]hersteller{
+	"b8:27:eb": {"Raspberry Pi Foundation", "raspberry"},
+	"dc:a6:32": {"Raspberry Pi Trading", "raspberry"},
+	"e4:5f:01": {"Raspberry Pi Trading", "raspberry"},
+	"28:cd:c1": {"Raspberry Pi Trading", "raspberry"},
+	"d8:3a:dd": {"Embest (Pi 1B)", "raspberry"},
+	"00:04:0e": {"AVM", "router"},
+	"d4:55:f7": {"AVM", "router"},
+	"f4:12:ef": {"AVM", "smart"},
+	"00:11:32": {"Synology", "nas"},
+	"00:08:9b": {"QNAP", "nas"},
+	"00:0c:29": {"VMware", "vm"},
+	"00:50:56": {"VMware", "vm"},
+	"00:16:3e": {"Xen", "vm"},
+	"00:12:47": {"Samsung", ""},
+	"00:1a:8a": {"Samsung", ""},
+	"00:21:4c": {"Samsung", ""},
+	"3c:5f:01": {"Samsung", ""},
+	"dc:71:44": {"Samsung", ""},
+	"24:0a:64": {"Espressif", "smart"},
+	"3c:71:bf": {"Espressif", "smart"},
+	"84:cc:a2": {"Espressif", "smart"},
+	"a0:20:a6": {"Espressif", "smart"},
+	"00:1b:21": {"Intel", ""},
+	"3c:a0:67": {"Intel", ""},
+	"80:86:96": {"Intel", ""},
+}
+
+// typAus rät die Geräteart. Der Realm-Name sagt meist mehr als die OUI,
+// deshalb zuerst die Namensmuster, dann die Herstellersuche.
+func typAus(name, mac string) string {
+	n := strings.ToLower(name)
+	felder := strings.FieldsFunc(n, func(r rune) bool {
+		return r == '-' || r == '_' || r == '.' || r == ' '
+	})
+	feld := func(wort string) bool {
+		for _, f := range felder {
+			if f == wort {
+				return true
+			}
+		}
+		return false
+	}
+	has := func(worte ...string) bool {
+		for _, w := range worte {
+			if strings.Contains(n, w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("rasp", "pihole"), feld("pi"), strings.HasPrefix(n, "pi-"), strings.HasSuffix(n, "pi"):
+		return "raspberry"
+	case has("iphone", "ipod", "pixel", "galaxy", "smartphone", "oneplus", "redmi", "vivo", "motorola", "phone"):
+		return "smartphone"
+	case has("ipad", "tablet"):
+		return "tablet"
+	case has("macbook", "thinkpad", "notebook", "laptop", "probook", "elitebook", "surface", "latitude"):
+		return "laptop"
+	case has("desktop", "tower", "workstation", "gaming", "server"):
+		return "desktop"
+	case feld("pc"), strings.HasPrefix(n, "pc-"), strings.HasSuffix(n, "-pc"):
+		return "desktop"
+	case has("nas", "freenas", "qnap", "synology", "diskstation", "openmediavault", "storage"):
+		return "nas"
+	case has("tv", "bravia", "shield", "kodi", "firetv"):
+		return "tv"
+	case feld("fritz"), feld("fbox"), has("router"), strings.HasPrefix(n, "fritz.box"):
+		return "router"
+	case has("print", "drucker", "laserjet", "officejet"):
+		return "drucker"
+	case has("speaker", "sonos", "homepod", "echo-", "nest-"):
+		return "lautsprecher"
+	case has("homeassistant", "hassio", "homekit", "homebridge", "zigbee", "mqtt", "esphome", "tasmota"):
+		return "smart"
+	case has("docker", "k3s", "k8s", "vm-", "-vm", "lxc", "proxmox"):
+		return "vm"
+	}
+	if h, ok := oui[strings.ToLower(mac)[:8]]; ok {
+		switch {
+		case h.typ != "":
+			return h.typ
+		case strings.EqualFold(h.name, "apple"):
+			return "smartphone" // Apple im Heimnetz ist meist ein Telefon
+		}
+	}
+	return "unbekannt"
+}
+
+// herstellerVon liefert den Herstellernamen zur OUI, leer wenn unbekannt.
+func herstellerVon(mac string) string {
+	if h, ok := oui[strings.ToLower(mac)[:8]]; ok {
+		return h.name
+	}
+	return ""
+}
+
+// symbol liefert das Emoji zur Geräteart.
+func symbol(typ string) string {
+	if s, ok := symbole[typ]; ok {
+		return s
+	}
+	return symbole["unbekannt"]
+}
+
+// arpEintrag ist eine Zeile aus der Nachbartabelle.
+type arpEintrag struct {
+	IP, MAC, Gerät string
+}
+
+// arpTabelle liest /proc/net/arp. Dort stehen alle Geräte, die zuletzt im
+// Netz unterwegs waren – genau die, die man per Wake on LAN erreichen kann,
+// weil ihre MAC dem Rechner noch bekannt ist.
+func arpTabelle() ([]arpEintrag, error) {
+	f, err := os.Open("/proc/net/arp")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return parseARP(f)
+}
+
+func parseARP(quelle io.Reader) ([]arpEintrag, error) {
+	var einträge []arpEintrag
+	zeilen := bufio.NewScanner(quelle)
+	for zeilen.Scan() {
+		feld := strings.Fields(zeilen.Text())
+		if len(feld) < 6 || feld[0] == "IP" {
+			continue // Kopfzeile und alles Kuriose
+		}
+		ip := net.ParseIP(feld[0])
+		mac, err := net.ParseMAC(feld[3])
+		if err != nil || ip == nil || ip.To4() == nil || len(mac) != 6 {
+			continue // IPv6-Zeilen und unvollständige Nachbaren sind nutzlos
+		}
+		if mac[0]&0x01 != 0 || feld[5] == "lo" {
+			continue // Multi- und Broadcast weckt niemanden
+		}
+		if allesNull(mac) {
+			continue // unvollständige Nachbaren bringen keine MAC
+		}
+		einträge = append(einträge, arpEintrag{IP: feld[0], MAC: normalisiert(mac), Gerät: feld[5]})
+	}
+	return einträge, zeilen.Err()
+}
+
+// eigeneMACs liefert die Adressen aller Netzwerkgeräte dieses Rechners,
+// damit er sich nicht selbst in die Wahlliste legt.
+func eigeneMACs() map[string]bool {
+	eigene := map[string]bool{}
+	schnittstellen, err := net.Interfaces()
+	if err != nil {
+		return eigene
+	}
+	for _, s := range schnittstellen {
+		if s.Flags&net.FlagLoopback != 0 || len(s.HardwareAddr) != 6 {
+			continue
+		}
+		eigene[normalisiert(s.HardwareAddr)] = true
+	}
+	return eigene
+}
+
+// scant sucht in der Nachbartabelle von jetzt: ein Eintrag pro MAC-Adresse,
+// Name und Geräteart geraten. Nach drei Sekunden kommen die bisherigen
+// Treffer – hängende DNS-Fragen dürfen die Seite nicht aufhalten.
+func scant(ctx context.Context) ([]Fund, error) {
+	einträge, err := arpTabelle()
+	if err != nil {
+		return nil, err
+	}
+	eigene := eigeneMACs()
+	var ipen []string
+	gesehen := map[string]bool{}
+	for _, e := range einträge {
+		if eigene[e.MAC] || gesehen[e.MAC] {
+			continue
+		}
+		gesehen[e.MAC] = true
+		ipen = append(ipen, e.IP)
+	}
+	namen := rückwärts(ctx, ipen)
+	var funde []Fund
+	for _, e := range einträge {
+		if eigene[e.MAC] {
+			continue
+		}
+		f := Fund{IP: e.IP, MAC: e.MAC, Name: namen[e.IP]}
+		if f.Name == "" {
+			f.Name = e.IP
+		}
+		f.Vendor = herstellerVon(e.MAC)
+		f.Typ = typAus(f.Name, e.MAC)
+		f.Icon = symbol(f.Typ)
+		funde = append(funde, f)
+	}
+	return funde, nil
+}
+
+// rückwärts fragt für jede Adresse den Namen ab. Alle Anfragen laufen
+// nebeneinander; was nach der Frist fehlt, bleibt ohne Namen.
+func rückwärts(ctx context.Context, ipen []string) map[string]string {
+	namen := make(map[string]string, len(ipen))
+	if len(ipen) == 0 {
+		return namen
+	}
+	ctx, abbrechen := context.WithTimeout(ctx, 3*time.Second)
+	defer abbrechen()
+	antworten := make(chan Fund, len(ipen))
+	var wg sync.WaitGroup
+	for _, ip := range ipen {
+		wg.Add(1)
+		go func(ip string) {
+			defer wg.Done()
+			zeiger, err := net.DefaultResolver.LookupAddr(ctx, ip)
+			if err != nil || len(zeiger) == 0 {
+				return
+			}
+			name := strings.TrimSuffix(zeiger[0], ".")
+			if name == "" || strings.Contains(name, ".in-addr.") || strings.Contains(name, ".ip6.") {
+				return
+			}
+			antworten <- Fund{IP: ip, Name: name}
+		}(ip)
+	}
+	go func() { wg.Wait(); close(antworten) }()
+	for a := range antworten {
+		namen[a.IP] = a.Name
+	}
+	return namen
+}
+
+// laeuft prüft grob, ob ein Gerät gerade im Netz sichtbar ist: die MAC steht
+// (noch) in der Nachbartabelle. Ein Weckruf gilt als erfolgreich, sobald der
+// Rechner sich zurückmeldet.
+func laeuft(mac string) bool {
+	einträge, err := arpTabelle()
+	if err != nil {
+		return false
+	}
+	for _, e := range einträge {
+		if e.MAC == mac {
+			return true
+		}
+	}
+	return false
+}
+
+// normalisiert macht MAC-Adressen vergleichbar und speicherbar.
+func normalisiert(mac net.HardwareAddr) string {
+	return strings.ToLower(mac.String())
+}
+
+// allesNull erkennt die Null-Adresse, die die Nachbartabelle für unerledigte
+// Fragen einträgt.
+func allesNull(mac net.HardwareAddr) bool {
+	for _, b := range mac {
+		if b != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// magischesPaket baut das MAGIC-Paket: sechs Bytes 0xff, dann die MAC
+// sechzehnmal.
+func magischesPaket(mac net.HardwareAddr) []byte {
+	paket := make([]byte, 6+16*6)
+	for i := range paket[:6] {
+		paket[i] = 0xff
+	}
+	for i := 0; i < 16; i++ {
+		copy(paket[6+i*6:], mac)
+	}
+	return paket
+}
+
+// sendeZiele nennt die Broadcast-Adressen für ein Gerät. 255.255.255.255
+// erreicht jedes Netz des Rechners; die Adressgruppe der letzten bekannten
+// IPv4 (bei /24 angenommen) ist zielsicherer, wenn der Rechner in mehreren
+// Netzen hängt.
+func sendeZiele(ip string, port int) []string {
+	ziele := []string{fmt.Sprintf("255.255.255.255:%d", port)}
+	if v4 := net.ParseIP(ip); v4 != nil {
+		if v4 = v4.To4(); v4 != nil {
+			gruppe := v4.Mask(net.CIDRMask(24, 32)).To4()
+			gruppe[3] = 255
+			if z := fmt.Sprintf("%s:%d", gruppe, port); z != ziele[0] {
+				ziele = append(ziele, z)
+			}
+		}
+	}
+	return ziele
+}
+
+// wecken schickt das MAGIC-Paket an alle Broadcast-Ziele und meldet, welche
+// davon erreicht wurden. Ging keins durch, kommt der gesammelte Fehler.
+// Linux erlaubt Broadcast-Versand ohne SO_BROADCAST; Homecloud setzt den Pi
+// (oder ein anderes Linux) als Rechner voraus.
+func wecken(mac net.HardwareAddr, ip string, port int) ([]string, error) {
+	socket, err := net.ListenPacket("udp", ":0")
+	if err != nil {
+		return nil, err
+	}
+	defer socket.Close()
+	paket := magischesPaket(mac)
+	var gesendet []string
+	var fehler error
+	for _, ziel := range sendeZiele(ip, port) {
+		addr, err := net.ResolveUDPAddr("udp", ziel)
+		if err == nil {
+			_, err = socket.WriteTo(paket, addr)
+		}
+		if err != nil {
+			fehler = errors.Join(fehler, fmt.Errorf("%s: %w", ziel, err))
+			continue
+		}
+		gesendet = append(gesendet, ziel)
+	}
+	if len(gesendet) == 0 {
+		return nil, errors.Join(errors.New("MAGIC-Paket nicht gesendet"), fehler)
+	}
+	return gesendet, nil
+}

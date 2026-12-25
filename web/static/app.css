@@ -1579,4 +1579,50 @@ button:disabled {
 
 .assistant-access .access {
   margin: 0.75rem 0;
+/* Wake on LAN */
+
+.notice {
+  margin: 0 0 0.75rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.5rem;
+  background: rgb(159 224 196 / 16%);
+  color: var(--ok);
+}
+
+.tile button {
+  font-size: 0.8rem;
+}
+
+.wol-found .icon {
+  font-size: 1.25rem;
+}
+
+.wol-found .wol-name {
+  font-weight: 500;
+}
+
+.wol-found .wol-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.wol-found .wol-dabei {
+  color: var(--ok);
+}
+
+.link-form .mac-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.link-form .ip-field {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.link-form .port-field {
+  flex: 0 0 5rem;
+  min-width: 0;
 }

@@ -1,0 +1,84 @@
+{{define "view"}}
+{{with .Hinweis}}<p class="notice">{{.}}</p>{{end}}
+<div class="tiles">
+  {{$id := .InstanceID}}
+  {{range .Geräte}}
+  <div class="tile">
+    <span class="icon" aria-hidden="true">{{.Symbol}}</span>
+    <span>{{.Name}}</span>
+    <button hx-post="/w/{{$id}}/wol/{{.ID}}/wake" hx-target="#w-{{$id}}">Wecken</button>
+    <span class="status" hx-get="/w/{{$id}}/wol/{{.ID}}/status"
+      hx-trigger="load, every 60s [document.visibilityState == 'visible']"></span>
+  </div>
+  {{else}}
+  <p>Noch keine Geräte. Unter „Geräte bearbeiten“ findet ein Scan das, was zuletzt
+    im Netz unterwegs war.</p>
+  {{end}}
+</div>
+<button class="quiet" hx-get="/w/{{.InstanceID}}/wol/edit" hx-target="#w-{{.InstanceID}}">Geräte bearbeiten</button>
+{{end}}
+
+{{define "status"}}<span class="dot {{if .}}up{{else}}down{{end}}" role="img"
+  {{if .}}aria-label="im Netz sichtbar" title="im Netz sichtbar"{{else}}aria-label="nicht im Netz sichtbar" title="nicht im Netz sichtbar (oder gerade weggeschaltet)"{{end}}></span>{{end}}
+
+{{define "edit"}}
+<div hx-target="#w-{{.InstanceID}}">
+  {{$id := .InstanceID}}
+  {{range .Geräte}}
+  <form class="link-form" hx-put="/w/{{$id}}/wol/{{.ID}}">
+    {{template "fields" .}}
+    <button>Speichern</button>
+    <button type="button" hx-delete="/w/{{$id}}/wol/{{.ID}}" hx-params="none"
+      hx-confirm="Gerät „{{.Name}}“ löschen?">Löschen</button>
+  </form>
+  {{end}}
+  <form class="link-form" hx-post="/w/{{.InstanceID}}/wol">
+    {{template "fields" .Neu}}
+    <button>Hinzufügen</button>
+  </form>
+  <p class="hint">Das MAGIC-Paket geht an 255.255.255.255 und – falls eine IP
+    gespeichert ist – an deren Adressgruppe. Der Rechner selbst muss Wake-on-LAN
+    im BIOS und im Treiber eingeschaltet haben.</p>
+  <button hx-post="/w/{{.InstanceID}}/wol/scan" hx-target="#w-{{.InstanceID}}">Geräte im Netz suchen</button>
+  <button class="quiet" hx-get="/w/{{.InstanceID}}">Fertig</button>
+</div>
+{{end}}
+
+{{define "fields"}}
+  {{with .Fehler}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <input class="icon-field" name="icon" value="{{.Icon}}" maxlength="8" placeholder="🖥️" aria-label="Symbol (Emoji)" title="Symbol (Emoji), leer: nach Geräteart">
+  <input name="name" value="{{.Name}}" placeholder="Name" aria-label="Name" required>
+  <input class="mac-field" name="mac" value="{{.MAC}}" placeholder="aa:bb:cc:dd:ee:ff" aria-label="MAC-Adresse" required>
+  <input class="ip-field" name="ip" value="{{.IP}}" placeholder="192.168.0.10 (optional)" aria-label="IP-Adresse (optional)"
+    title="Letzte bekannte IPv4; der Broadcast geht an deren Adressgruppe.">
+  <input class="port-field" type="number" name="port" value="{{.Port}}" min="1" max="65535" aria-label="Port" title="Port des MAGIC-Pakets, meist 9">
+{{end}}
+
+{{define "scan"}}
+<div hx-target="#w-{{.InstanceID}}">
+  {{$id := .InstanceID}}
+  {{with .Fehler}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{range .Gefunden}}
+  <form class="link-form wol-found">
+    <span class="icon" aria-hidden="true">{{.Icon}}</span>
+    <span class="wol-name">{{.Name}}</span>
+    <span class="wol-meta">{{.MAC}}{{with .Anzeige}} · {{.}}{{end}}</span>
+    {{if .Dabei}}
+    <span class="wol-dabei" title="steht schon in deiner Liste">✓ dabei</span>
+    {{else}}
+    <input type="hidden" name="name" value="{{.Name}}">
+    <input type="hidden" name="icon" value="{{.Icon}}">
+    <input type="hidden" name="mac" value="{{.MAC}}">
+    <input type="hidden" name="ip" value="{{.IP}}">
+    <input type="hidden" name="port" value="9">
+    <button>Hinzufügen</button>
+    {{end}}
+  </form>
+  {{else}}
+  {{if not .Fehler}}<p>Keine Geräte gefunden. Ein Rechner taucht erst hier auf,
+    wenn er im Netz Traffic hatte – schlafende Geräte sind unsichtbar, ihre
+    MAC-Adresse kann man aber manuell eintragen.</p>{{end}}
+  {{end}}
+  <button class="quiet" hx-get="/w/{{$id}}/wol/edit">Zurück</button>
+</div>
+{{end}}
