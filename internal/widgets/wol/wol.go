@@ -28,7 +28,7 @@ type Widget struct {
 	// Die drei Funktionen sind der Anteil am Netz. Tests setzen sie um.
 	scannen func(context.Context) ([]Fund, error)
 	wecken  func(net.HardwareAddr, string) ([]string, error)
-	laeuft  func(string) bool
+	laeuft  func(mac, ip string) bool
 }
 
 func New(db *sql.DB, dash *dashboard.Dashboard) (*Widget, error) {
@@ -186,7 +186,7 @@ func (w *Widget) status(rw http.ResponseWriter, r *http.Request, inst dashboard.
 	if err != nil {
 		return err
 	}
-	return dashboard.WriteTemplate(rw, http.StatusOK, w.templates, "status", w.laeuft(saved.MAC))
+	return dashboard.WriteTemplate(rw, http.StatusOK, w.templates, "status", w.laeuft(saved.MAC, saved.IP))
 }
 
 // wake schickt das MAGIC-Paket und zeigt die Kachel mit der Meldung erneut.

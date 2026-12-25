@@ -169,13 +169,13 @@ func TestWecken(t *testing.T) {
 
 func TestStatuspunkt(t *testing.T) {
 	widget, do := newApp(t)
-	widget.laeuft = func(string) bool { return true }
+	widget.laeuft = func(string, string) bool { return true }
 	if code, _ := do("POST", "/w/1/wol", url.Values{"name": {"Pi"}, "mac": {"dc:a6:32:11:22:33"}}); code != 200 {
 		t.Fatalf("Anlegen: %d", code)
 	}
 	_, body := do("GET", "/w/1/wol/1/status", nil)
 	contains(t, body, `dot up`)
-	widget.laeuft = func(string) bool { return false }
+	widget.laeuft = func(string, string) bool { return false }
 	_, body = do("GET", "/w/1/wol/1/status", nil)
 	contains(t, body, `dot down`)
 }
@@ -200,13 +200,14 @@ func TestFremdeGeräte(t *testing.T) {
 
 func TestAuftellenUndBevorzugen(t *testing.T) {
 	einträge := []arpEintrag{
-		{IP: "192.168.0.1", MAC: "48:5d:35:5a:1c:d0", Gerät: "enp37s0f0"},
-		{IP: "192.168.0.1", MAC: "48:5d:35:5a:1c:d0", Gerät: "vrrp.51"},   // Virtualisierungsdupe
-		{IP: "172.17.0.5", MAC: "06:be:dd:b2:f1:c7", Gerät: "veth123456"}, // Container
-		{IP: "192.168.192.7", MAC: "b6:1e:76:34:cf:07", Gerät: "ztabcdef"},
-		{IP: "192.168.0.117", MAC: "dc:a6:32:71:86:3d", Gerät: "enp37s0f0"},
-		{IP: "10.0.0.5", MAC: "dc:a6:32:71:86:3d", Gerät: "docker0"},
-		{IP: "192.168.0.9", MAC: "dc:a6:32:71:86:3d", Gerät: "wg0"}, // der Pi hängt auch am VPN
+		{IP: "192.168.0.1", MAC: "48:5d:35:5a:1c:d0", Gerät: "enp37s0f0", Fertig: true},
+		{IP: "192.168.0.1", MAC: "48:5d:35:5a:1c:d0", Gerät: "vrrp.51", Fertig: true},   // Virtualisierungsdupe
+		{IP: "172.17.0.5", MAC: "06:be:dd:b2:f1:c7", Gerät: "veth123456", Fertig: true}, // Container
+		{IP: "192.168.192.7", MAC: "b6:1e:76:34:cf:07", Gerät: "ztabcdef", Fertig: true},
+		{IP: "192.168.0.117", MAC: "dc:a6:32:71:86:3d", Gerät: "enp37s0f0", Fertig: true},
+		{IP: "10.0.0.5", MAC: "dc:a6:32:71:86:3d", Gerät: "docker0", Fertig: true},
+		{IP: "192.168.0.9", MAC: "dc:a6:32:71:86:3d", Gerät: "wg0", Fertig: true}, // der Pi hängt auch am VPN
+		{IP: "192.168.0.200", MAC: "aa:aa:aa:aa:aa:aa", Gerät: "enp37s0f0"},       // schlafend: nicht bestätigt
 	}
 	kandidaten, reihen := aufstellen(einträge, map[string]bool{"dc:00:00:00:00:00": true})
 	if len(reihen) != 2 || reihen[0] != "48:5d:35:5a:1c:d0" || reihen[1] != "dc:a6:32:71:86:3d" {
@@ -271,6 +272,9 @@ fe80::1          0x0         0x0         00:00:00:00:00:00     0         wlan0
 	}
 	if einträge[1].MAC != "aa:bb:cc:dd:ee:ff" || einträge[1].IP != "192.168.0.7" || einträge[1].Gerät != "wlan0" {
 		t.Errorf("zweiter Eintrag: %+v", einträge[1])
+	}
+	if !einträge[0].Fertig || einträge[1].Fertig {
+		t.Errorf("Fertig-Flags: %+v", einträge)
 	}
 }
 

@@ -15,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/icmp"
+	"golang.org/x/net/ipv4"
 )
 
 // Fund ist ein Gerät, das der Scan im Netz gesehen hat.
@@ -340,6 +343,7 @@ func iconFür(mac, typ string) string {
 // arpEintrag ist eine Zeile aus der Nachbartabelle.
 type arpEintrag struct {
 	IP, MAC, Gerät string
+	Fertig         bool // Eintrag ist bestätigt (complete); 0x0 heißt: Antwort ausstehend
 }
 
 // arpTabelle liest /proc/net/arp. Dort stehen alle Geräte, die zuletzt im
@@ -373,7 +377,13 @@ func parseARP(quelle io.Reader) ([]arpEintrag, error) {
 		if allesNull(mac) {
 			continue // unvollständige Nachbaren bringen keine MAC
 		}
-		einträge = append(einträge, arpEintrag{IP: feld[0], MAC: normalisiert(mac), Gerät: feld[5]})
+		fertig, err := strconv.ParseUint(feld[2], 0, 32)
+		if err != nil {
+			continue
+		}
+		einträge = append(einträge, arpEintrag{
+			IP: feld[0], MAC: normalisiert(mac), Gerät: feld[5], Fertig: fertig&0x2 != 0,
+		})
 	}
 	return einträge, zeilen.Err()
 }
@@ -507,7 +517,9 @@ func aufstellen(einträge []arpEintrag, eigene map[string]bool) (map[string][]st
 	kandidaten := map[string][]string{}
 	var reihen []string
 	for _, e := range einträge {
-		if eigene[e.MAC] || virtuellesGerät(e.Gerät) {
+		if eigene[e.MAC] || virtuellesGerät(e.Gerät) || !e.Fertig {
+			// nur bestätigte Einträge: unvollständige sind Geräte, die gerade
+			// nicht antworten – die Suchliste soll Live-Treffer zeigen
 			continue
 		}
 		if _, schon := kandidaten[e.MAC]; !schon {
@@ -638,20 +650,93 @@ func leseStandardroute(quelle io.Reader) net.IP {
 	return nil
 }
 
-// laeuft prüft grob, ob ein Gerät gerade im Netz sichtbar ist: die MAC steht
-// (noch) in der Nachbartabelle. Ein Weckruf gilt als erfolgreich, sobald der
-// Rechner sich zurückmeldet.
-func laeuft(mac string) bool {
-	einträge, err := arpTabelle()
-	if err != nil {
+// laeuft prüft, ob ein Gerät gerade greifbar ist: ein einzelnes ICMP-Echo an
+// die gespeicherte IP (oder die Adresse aus der Nachbartabelle). Schlafen
+// Telefone WLAN ein, steht ihre Adresse noch als unvollständig in der
+// Nachbartabelle – darauf darf der Statuspunkt nicht grün stehen. Ist Ping
+// nicht erlaubt (kein ping_group_range, keine Berechtigung), bleibt die
+// Nachbartabelle als grober Maßstab.
+func laeuft(mac, ip string) bool {
+	fertig, arpIP := nachricht(mac)
+	ziel := ip
+	if ziel == "" {
+		ziel = arpIP
+	}
+	if ziel == "" {
 		return false
 	}
+	antwortet, versucht := ping(ziel)
+	if versucht {
+		return antwortet
+	}
+	return fertig
+}
+
+// nachricht sucht die Nachbartabelle nach der MAC: bestätigt gemeldete
+// Einträge zählen, unvollständige liefern nur einen Ping-Vorschlag.
+func nachricht(mac string) (fertig bool, ip string) {
+	einträge, err := arpTabelle()
+	if err != nil {
+		return false, ""
+	}
 	for _, e := range einträge {
-		if e.MAC == mac {
-			return true
+		if e.MAC != mac {
+			continue
+		}
+		if e.Fertig {
+			fertig = true
+		}
+		if ip == "" {
+			ip = e.IP
 		}
 	}
-	return false
+	return fertig, ip
+}
+
+// pingFrist ist knapp: der Statuspunkt soll zügig antworten, auch wenn ein
+// Gerät gerade nicht mehr antwortet.
+const pingFrist = 1200 * time.Millisecond
+
+// ping schickt ein ICMP-Echo und meldet, ob eine Antwort kam. versucht sagt,
+// ob das Ping überhaupt durfte – sonst kann die Aufruferin auf die
+// Nachbartabelle zurückfallen. Unprivilegierte ICMP-Sockets (§ ping_group_range)
+// machen das ohne Rechte möglich.
+func ping(ip string) (antwortet, versucht bool) {
+	v4 := net.ParseIP(ip)
+	if v4 == nil || v4.To4() == nil {
+		return false, false
+	}
+	socket, err := icmp.ListenPacket("udp4", "0.0.0.0")
+	if err != nil {
+		return false, false // Ping ist diesem Rechner nicht vergönnt
+	}
+	defer socket.Close()
+	frage := icmp.Message{
+		Type: ipv4.ICMPTypeEcho, Code: 0,
+		Body: &icmp.Echo{ID: os.Getpid() & 0xffff, Seq: 1, Data: []byte("homecloud")},
+	}
+	paket, err := frage.Marshal(nil)
+	if err != nil {
+		return false, false
+	}
+	_ = socket.SetWriteDeadline(time.Now().Add(pingFrist))
+	if _, err := socket.WriteTo(paket, &net.UDPAddr{IP: v4.To4()}); err != nil {
+		return false, true
+	}
+	_ = socket.SetReadDeadline(time.Now().Add(pingFrist))
+	puffer := make([]byte, 1500)
+	n, _, err := socket.ReadFrom(puffer)
+	if err != nil {
+		return false, true
+	}
+	zeiger, err := icmp.ParseMessage(1, puffer[:n])
+	if err != nil || zeiger.Type != ipv4.ICMPTypeEchoReply {
+		return false, true
+	}
+	_, ok := zeiger.Body.(*icmp.Echo)
+	// Auf unprivilegierten ICMP-Sockets führt der Kernel die Echo-ID selbst
+	// (als Port) – ob die Antwort hier ankommt, ist die eigentliche Auskunft.
+	return ok, true
 }
 
 // normalisiert macht MAC-Adressen vergleichbar und speicherbar.
