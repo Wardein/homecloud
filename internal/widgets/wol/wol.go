@@ -42,6 +42,8 @@ func New(db *sql.DB, dash *dashboard.Dashboard) (*Widget, error) {
 
 func (*Widget) Type() string                   { return "wol" }
 func (*Widget) Title() string                  { return "Wake on LAN" }
+func (*Widget) Icon() string                   { return "⏻" }
+func (*Widget) Description() string            { return "Geräte im Heimnetz aufwecken" }
 func (*Widget) DefaultConfig() json.RawMessage { return json.RawMessage("{}") }
 func (*Widget) DefaultSize() (w, h int)        { return 6, 3 }
 

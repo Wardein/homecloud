@@ -1,7 +1,10 @@
 package store
 
 import (
+	"fmt"
+	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -41,5 +44,19 @@ func TestOpen(t *testing.T) {
 	if db, err := Open(path); err == nil {
 		db.Close()
 		t.Error("neuere Schema-Version wurde akzeptiert")
+	}
+}
+
+// user_version zählt die Dateien. Eine doppelte oder fehlende Nummer, etwa nach
+// dem Zusammenführen zweier Branches, brächte vorhandene Datenbanken durcheinander.
+func TestMigrationNumbers(t *testing.T) {
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, file := range files {
+		if want := fmt.Sprintf("migrations/%04d_", i+1); !strings.HasPrefix(file, want) {
+			t.Errorf("%s: erwartet wird die Nummer %04d", file, i+1)
+		}
 	}
 }
