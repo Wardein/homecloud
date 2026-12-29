@@ -1,0 +1,54 @@
+{{/* Teile der Seite zum Anordnen, siehe edit.html. */}}
+{{define "widget-frame"}}
+    <div id="widget-{{.ID}}" class="grid-stack-item" data-id="{{.ID}}" gs-x="{{.X}}" gs-y="{{.Y}}" gs-w="{{.W}}" gs-h="{{.H}}" gs-min-w="2" gs-min-h="2">
+      <section class="widget grid-stack-item-content">
+        <div class="widget-bar">
+          <h2>⠿ {{.Title}}</h2>
+          <button type="button" hx-put="/widgets/{{.ID}}" hx-target="#widget-menu" aria-label="{{.Title}} ausblenden" title="Ausblenden">✕</button>
+        </div>
+        {{/* inert: Der Inhalt ist nur Vorschau und stört nicht beim Ziehen. */}}
+        <div id="w-{{.ID}}" hx-get="/w/{{.ID}}" hx-trigger="load" inert>Lädt …</div>
+      </section>
+    </div>
+{{end}}
+
+{{define "widget-menu"}}
+<p class="hint">Am Titel ziehen verschiebt ein Widget, an der Ecke unten rechts änderst du die Größe. Ausgeblendete behalten Inhalt und Einstellungen.</p>
+<ul>
+  {{range $entry := .Entries}}
+  <li>
+    <span class="menu-icon" aria-hidden="true">{{.Icon}}</span>
+    <div>
+      <strong>{{.Title}}</strong>
+      <p class="hint">{{.Description}}</p>
+    </div>
+    {{if and .Repeatable .Items}}
+    <button type="button" id="add-{{.Type}}" hx-post="/widgets" hx-vals='{"type": "{{.Type}}"}' hx-target="#widget-menu"
+      aria-label="Weiteres Widget {{.Title}} hinzufügen" title="Weiteres hinzufügen">+</button>
+    {{else if not .Items}}
+    <input type="checkbox" role="switch" id="add-{{.Type}}" name="type" value="{{.Type}}" hx-post="/widgets" hx-target="#widget-menu" aria-label="{{.Title}} anzeigen">
+    {{else if eq (len .Items) 1}}
+    {{template "widget-switch" index .Items 0}}
+    {{end}}
+    {{if or .Repeatable (gt (len .Items) 1)}}
+    {{range $i, $item := .Items}}
+    <div class="menu-item">
+      <label for="show-{{.ID}}">{{or .Label $entry.Title}}</label>
+      {{if .Deletable}}
+      <button type="button" class="quiet" hx-delete="/widgets/{{.ID}}" hx-target="#widget-menu"
+        hx-confirm="Widget „{{$entry.Title}}“{{with .Label}} ({{.}}){{end}} endgültig löschen?{{with $entry.Warning}} {{.}}{{end}}">Löschen</button>
+      {{end}}
+      {{template "widget-switch" .}}
+    </div>
+    {{end}}
+    {{end}}
+  </li>
+  {{end}}
+</ul>
+{{with .Removed}}<div id="widget-{{.}}" hx-swap-oob="delete"></div>{{end}}
+{{with .Added}}<div hx-swap-oob="beforeend:.grid-stack">{{template "widget-frame" .}}</div>{{end}}
+{{end}}
+
+{{define "widget-switch"}}
+    <input type="checkbox" role="switch" id="show-{{.ID}}" name="visible" value="1" {{if not .Hidden}}checked{{end}} hx-put="/widgets/{{.ID}}" hx-target="#widget-menu" aria-label="Anzeigen">
+{{end}}

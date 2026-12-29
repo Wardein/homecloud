@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -23,12 +24,18 @@ type fakeWidget struct {
 
 func (f fakeWidget) Type() string                   { return f.typ }
 func (f fakeWidget) Title() string                  { return f.typ }
+func (f fakeWidget) Icon() string                   { return "x" }
+func (f fakeWidget) Description() string            { return "Beschreibung" }
 func (f fakeWidget) DefaultConfig() json.RawMessage { return json.RawMessage(`{"a":1}`) }
 func (f fakeWidget) DefaultSize() (int, int)        { return f.w, f.h }
 func (f fakeWidget) Routes(*http.ServeMux)          {}
 func (f fakeWidget) Render(context.Context, Instance) (template.HTML, error) {
 	return template.HTML("Inhalt " + f.typ), nil
 }
+
+type repeatableWidget struct{ fakeWidget }
+
+func (repeatableWidget) Label(context.Context, Instance) (string, error) { return "", nil }
 
 func newDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -139,7 +146,8 @@ func TestInstanceAccess(t *testing.T) {
 func TestLayoutRoutes(t *testing.T) {
 	db := newDB(t)
 	d := New(db)
-	d.Register(fakeWidget{"a", 6, 3})
+	a := repeatableWidget{fakeWidget{"a", 6, 3}}
+	d.Register(a)
 	for user := range int64(2) { // Instanz 1 gehört Benutzer 1, Instanz 2 Benutzer 2
 		if err := d.AddDefaults(t.Context(), user+1, "pi"); err != nil {
 			t.Fatal(err)
@@ -167,12 +175,8 @@ func TestLayoutRoutes(t *testing.T) {
 		return out
 	}
 
-	const form = "application/x-www-form-urlencoded"
-	if code := do("POST", "/api/widgets", form, "type=a"); code != http.StatusSeeOther {
-		t.Errorf("Hinzufügen: %d", code)
-	}
-	if code := do("POST", "/api/widgets", form, "type=unbekannt"); code != http.StatusBadRequest {
-		t.Errorf("unbekannter Typ: %d", code)
+	if _, err := d.Add(t.Context(), 1, a); err != nil {
+		t.Fatal(err)
 	}
 	if got := layout(1); got != "1:0,0,6,3 3:6,0,6,3 " {
 		t.Fatalf("nach Hinzufügen: %s", got)
@@ -202,13 +206,75 @@ func TestLayoutRoutes(t *testing.T) {
 		t.Errorf("nach Speichern: %s", got)
 	}
 
-	if code := do("POST", "/w/2/remove", form, ""); code != http.StatusNotFound {
-		t.Errorf("fremdes Widget entfernen: %d", code)
+	// Ein ausgeblendetes Widget lässt sich nicht verschieben.
+	if err := d.Hide(t.Context(), 1, 1); err != nil {
+		t.Fatal(err)
 	}
-	if code := do("POST", "/w/1/remove", form, ""); code != http.StatusSeeOther {
-		t.Errorf("Entfernen: %d", code)
+	if code := do("PUT", "/api/layout", "application/json", `[{"id":1,"x":0,"y":0,"w":4,"h":5}]`); code != http.StatusConflict {
+		t.Errorf("ausgeblendetes Widget verschieben: %d", code)
 	}
-	if got := layout(1) + layout(2); got != "3:0,0,3,2 2:0,0,6,3 " {
-		t.Errorf("nach Entfernen: %s", got)
+}
+
+func TestVisibility(t *testing.T) {
+	db := newDB(t)
+	d := New(db)
+	single, many := fakeWidget{"a", 6, 3}, repeatableWidget{fakeWidget{"b", 6, 3}}
+	d.Register(single)
+	d.Register(many)
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(d.AddDefaults(ctx, 1, "pi")) // 1: a links, 2: b rechts
+	must(d.SetConfig(ctx, 1, "bleibt"))
+	at := func(inst Instance, err error, id int64, x, y int) {
+		t.Helper()
+		must(err)
+		if inst.ID != id || inst.X != x || inst.Y != y || inst.Hidden {
+			t.Errorf("%+v, erwartet %d bei %d,%d", inst, id, x, y)
+		}
+	}
+
+	// Alter Platz frei: Das Widget kommt genau dorthin zurück.
+	must(d.Hide(ctx, 1, 1))
+	inst, err := d.Show(ctx, 1, 1)
+	at(inst, err, 1, 0, 0)
+	if string(inst.Config) != `"bleibt"` {
+		t.Errorf("Einstellungen verloren: %s", inst.Config)
+	}
+
+	// Alter Platz belegt: Es weicht auf den nächsten freien aus.
+	must(d.Hide(ctx, 1, 1))
+	inst, err = d.Add(ctx, 1, many)
+	at(inst, err, 3, 0, 0)
+	inst, err = d.Add(ctx, 1, single) // nur einmal sinnvoll: blendet 1 ein
+	at(inst, err, 1, 0, 3)
+	inst, err = d.Add(ctx, 1, single)
+	at(inst, err, 1, 0, 3)
+
+	// Ausgeblendetes kommt nicht durch AddDefaults zurück.
+	must(d.Hide(ctx, 1, 2))
+	must(d.AddDefaults(ctx, 1, "pi"))
+	list, err := d.Instances(ctx, 1)
+	must(err)
+	if len(list) != 3 {
+		t.Errorf("%d Widgets, erwartet 3", len(list))
+	}
+
+	// Fremde und unbekannte Widgets bleiben unberührt.
+	_, showErr := d.Show(ctx, 2, 2)
+	for name, err := range map[string]error{
+		"Einblenden": showErr, "Ausblenden": d.Hide(ctx, 2, 1), "Löschen": d.Delete(ctx, 2, 1), "unbekannt": d.Delete(ctx, 1, 99),
+	} {
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	must(d.Delete(ctx, 1, 2))
+	if _, err := d.Show(ctx, 1, 2); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("gelöschtes Widget: %v", err)
 	}
 }

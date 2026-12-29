@@ -635,7 +635,118 @@ header :is(button, .button, select) {
   grid-column: 1 / -1;
 }
 
-/* Bearbeiten-Modus; der halbe Abstand liegt hier an jedem Widget selbst */
+/* Seite „Widgets“: Raster zum Anordnen, daneben die Schalter */
+.widget-panel {
+  margin: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  background: var(--card);
+}
+
+@media (min-width: 48rem) {
+  .editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .editor .grid-stack {
+    grid-area: 1 / 1;
+  }
+
+  .widget-panel {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+    margin-left: 0.5rem;
+    overflow: auto;
+  }
+}
+
+.widget-menu li > button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.widget-menu ul {
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.widget-menu li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.widget-menu strong {
+  font-weight: 500;
+}
+
+.widget-menu p {
+  margin: 0;
+}
+
+.menu-icon {
+  font-size: 1.4rem;
+}
+
+.menu-item {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.menu-item label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[role="switch"] {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 2.75rem;
+  height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border-radius: 1rem;
+  background: var(--raised);
+  cursor: pointer;
+}
+
+[role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  left: 0.2rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: translate 0.15s;
+}
+
+[role="switch"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+[role="switch"]:checked::before {
+  background: #2a1a10;
+  translate: 1.2rem;
+}
+
+/* Raster zum Anordnen; der halbe Abstand liegt hier an jedem Widget selbst */
 .grid-stack {
   margin: 0.5rem;
 }

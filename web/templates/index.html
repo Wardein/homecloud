@@ -10,7 +10,7 @@
   <header>
     <strong>Homecloud</strong>
     <a class="button assistant-link" href="/assistant">KI</a>
-    <a class="button" href="/edit">Bearbeiten</a>
+    <a class="button" href="/edit">Widgets</a>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <span>{{.UserName}}</span>
@@ -24,7 +24,7 @@
       <div id="w-{{.ID}}" hx-get="/w/{{.ID}}" hx-trigger="load">Lädt …</div>
     </section>
     {{else}}
-    <p class="empty">Noch keine Widgets. Über „Bearbeiten“ kannst du welche hinzufügen.</p>
+    <p class="empty">Noch keine Widgets. Über „Widgets“ kannst du welche einblenden.</p>
     {{end}}
   </main>
 </body>

@@ -43,6 +43,8 @@ func New(dataPath string) (*Widget, error) {
 
 func (*Widget) Type() string                   { return "system" }
 func (*Widget) Title() string                  { return "System" }
+func (*Widget) Icon() string                   { return "🖥️" }
+func (*Widget) Description() string            { return "Temperatur, CPU und Speicher" }
 func (*Widget) DefaultConfig() json.RawMessage { return json.RawMessage("{}") }
 func (*Widget) DefaultSize() (w, h int)        { return 6, 3 }
 func (*Widget) Routes(*http.ServeMux)          {}

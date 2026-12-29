@@ -43,8 +43,10 @@ func New(db *sql.DB, dash *dashboard.Dashboard, authService *auth.Service, store
 	return &Widget{dash: dash, auth: authService, store: store, school: newSchoolClient(db), templates: templates}, nil
 }
 
-func (*Widget) Type() string  { return "calendar" }
-func (*Widget) Title() string { return "Kalender" }
+func (*Widget) Type() string        { return "calendar" }
+func (*Widget) Title() string       { return "Kalender" }
+func (*Widget) Icon() string        { return "📅" }
+func (*Widget) Description() string { return "Termine, Feiertage und Ferien" }
 func (*Widget) DefaultConfig() json.RawMessage {
 	return json.RawMessage(`{"state":"","special":true,"school":true}`)
 }

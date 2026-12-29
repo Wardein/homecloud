@@ -41,6 +41,8 @@ func New(store *files.Store) (*Widget, error) {
 
 func (*Widget) Type() string                   { return "files" }
 func (*Widget) Title() string                  { return "Dateien" }
+func (*Widget) Icon() string                   { return "📁" }
+func (*Widget) Description() string            { return "Ordner auf dem Server" }
 func (*Widget) DefaultConfig() json.RawMessage { return json.RawMessage("{}") }
 func (*Widget) DefaultSize() (w, h int)        { return 6, 4 }
 func (*Widget) Routes(*http.ServeMux)          {}
