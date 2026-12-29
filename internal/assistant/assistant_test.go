@@ -145,7 +145,8 @@ func TestEvents(t *testing.T) {
 	a.ok("create_event", map[string]any{"title": "Yoga", "start": "2026-12-01T18:00", "repeat": "weekly", "until": "2026-12-31"})
 	list := a.ok("list_events", map[string]any{"from": "2026-12-21", "to": "2026-12-27"},
 		"Zahnarzt", "Urlaub", "2026-12-22T18:00", "1. Weihnachtsfeiertag", `"now":`)
-	if strings.Contains(list, "2026-12-29") {
+	// Nur der Beginn zählt: "now" enthält das heutige Datum.
+	if strings.Contains(list, `"start":"2026-12-29`) {
 		t.Error("Termin nach dem Zeitraum:", list)
 	}
 	a.ok("list_events", map[string]any{"from": "2027-01-06", "to": "2027-01-06"}, "Heilige Drei Könige", `"events":[]`)
